@@ -191,6 +191,9 @@ dialog::backdrop{background:#1420249c}
 .dialog-actions .secondary,.dialog-actions .primary{min-height:38px}
 .field{display:block;font-weight:600;font-size:.9rem;margin-bottom:12px}
 .field input{margin-top:4px;display:block;padding:8px 10px;width:100%}
+.scenario-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.88rem}
+.scenario-choice input{width:78px;border:1px solid #c5cfcb;padding:6px;border-radius:4px}
+#scenario-fields{margin:0 0 16px}
 .edit-row{justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid #e0e5df}
 .edit-row .form-name{font-size:.97rem}
 .mount-select select{min-width:0;width:58%;border:1px solid #c5cfcb;border-radius:4px;padding:7px;background:white}

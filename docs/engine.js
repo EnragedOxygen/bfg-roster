@@ -73,6 +73,8 @@ const Roster = (() => {
       roster.entries.push(entry);
     }
     // Resolve squadron-wide purchases and linked profiles before pricing the ships.
+    roster.scenario=raw.scenario?.id;
+    for(const entry of roster.entries)if(roster.scenario==="ex")entry.exterminator=Fleet.q(entry,"Exterminator");
     ARMIES.get(raw.army).prepare?.(roster);
     for (const entry of roster.entries) {
       entry.total = entryCost(entry, roster);
@@ -114,15 +116,16 @@ const Roster = (() => {
       const entries = roster.entries.map(e => e.form.countsAs ? {...e, section:e.form.countsAs} : e);
       roster.messages.push(...army.validate({...roster, entries}, army).map(catalogueText));
     }
+    const scenarioNotes=Scenarios.apply(roster,raw.scenario);
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));
     const groups = new Map();
     // List validation and serialization use the purchases. The roster and reports use activations.
     roster.activations = roster.entries.flatMap(e=>e.form.activations?.(e) ?? [e]);
-    roster.reminders = army.reminders?.(roster) ?? [];
+    roster.reminders = [...scenarioNotes,...(army.reminders?.(roster) ?? [])];
     roster.pool = army.pool?.(roster) || "";
     for (const entry of roster.activations) {
-      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined]);
+      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined, entry.flagship, entry.gubbins, entry.xenolance]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }

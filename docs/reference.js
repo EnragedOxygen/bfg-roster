@@ -1,6 +1,6 @@
 "use strict";
 const Reference=(()=>{
- const {q,quotas}=Fleet;
+ const {q,quotas,gubbin}=Fleet;
  const names=()=>({B:tr("Линкоры","Battleships"),C:tr("Крейсеры","Cruisers"),E:tr("Эскорты","Escorts")});
  function summary(r){
   return quotas(r).map(v=>names()[v.code]+" · "+tr("штатных","native")+" "+v.support+" · "+tr("резерв","reserves")+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.mixed?" / SM "+Math.floor(Math.max(v.support-v.spent,0)/2):""));
@@ -25,18 +25,30 @@ const Reference=(()=>{
   if(has("Nurgle"))row[0]=row[0].replace(/\d+$/,v=>String(+v+1));
   if(has("6 hits"))row[0]="Cruiser/6";
   if(e.form.id==="Kroot")row[0]="Special/"+(10+2*(has("+2 HP")-has("−2 HP")));
-  if(has("Additional shield")||has("Extra Power Field")||has("+1 Shield"))row[3]=String(Number(row[3])+1);
-  if(has("Extra turrets")||has("Extra Turrets")||has("+1 Turret"))row[5]=String(Number(row[5])+1);
+  if(has("Advanced Shielding")||has("Additional shield")||has("Extra Power Field")||has("+1 Shield"))row[3]=String(Number(row[3])+1);
+  if(has("Extra turrets")||gubbin(e,"Extra Turrets")||has("+1 Turret")||has("Ship Defence Grid"))row[5]=String(Number(row[5])+1);
   if(has("Furious prow")||has("Armoured prow"))row[4]="6+ front / 5+";
-  if(has("Armoured prow"))row[2]="45°";
-  if(has("Fast Clipper")||e.evilSunz)row[1]=(parseInt(row[1])+5)+"cm";
-  if(has("Reduced launch bays")||has("Soopa Boostas")&&e.form.id!=="Hulk")row[1]=(parseInt(row[1])+5)+"cm";
+  if(has("Dauntless prow"))row[4]="5+";
+    if(["Hero","Custodian","Protector","Emissary"].includes(e.form.id))row[4]="6+ front / 5+";
+    if(has("Armoured prow"))row[2]="45°";
+  if(has("Fast Clipper")||e.evilSunz||has("Advanced Drive Technology")||has("Advanced Engines"))row[1]=(parseInt(row[1])+5)+"cm";
+  if(has("Gravitic Thrusters"))row[2]=(2*parseInt(row[2]))+"°";
+    if(has("Reduced launch bays")||gubbin(e,"Soopa Boostas")&&e.form.id!=="Hulk")row[1]=(parseInt(row[1])+5)+"cm";
   if(has("Maniac Turrets"))row[5]="D3";
   if(has("Extra Turrets")&&e.form.type!=="E")row[5]=String(Number(row[5])+1);
   if(e.form.id==="Conveyor"){row[3]=String(+row[3]+has("Repair Tender"));row[1]=(15+5*has("Fuel Tanker"))+"cm";}
   return row;
  }
- function arms(e){
+ const exempt=e=>e.form.mode==="venerable"||["Killer","Fortress","Barge","gBarge"].includes(e.form.id);
+  function arms(e,beforePayload=false,beforeScenario=false){
+    const rows=profile(e,beforePayload);
+    if(e.exterminator&&!beforeScenario&&!exempt(e)){
+      const target=rows.filter(row=>/^Prow/i.test(row[0]))[e.exterminator-1];
+      if(target)rows[rows.indexOf(target)]=["Armageddon Weapon","Planetary targets","—","Front"];
+    }
+    return rows;
+  }
+  function profile(e,beforePayload){
   const {id}=e.form,has=k=>q(e,k);
   let rows=(WEAPONS[key(e)]||[]).map(r=>r.slice());
   function select(names,start=0,prefix=""){
@@ -46,14 +58,15 @@ const Reference=(()=>{
   if(id==="Tyranid")return [...select(["Prow pyro-acid","Prow tentacles","Prow claws","Prow torpedoes"],0,"Prow · "),...select(["Thorax tentacles","Thorax claws","Thorax torpedoes"],4,"Thorax · "),...select(["Side pyro-acid","Side bio-plasma"],7,"Side · ")];
   if(id==="Scout"||id==="Drone")return select(["Pyro-acid","Feeder tentacles","Bio-plasma discharge"]);
   if(id==="Kraken")return select(["Pyro-acid","Feeder tentacles","Massive claws","Torpedoes"]);
-  if(["Wraithship","Dragonship","Shadowhunter"].includes(id))return select([id==="Shadowhunter"?"Phantom lance":"Pulsar lance","Weapons battery","Torpedoes","Launch bays"]);
-  if(["Torture","Corsair","Succubus"].includes(id))return [rows[0],...select(["Torpedoes","Phantom lance",...(id==="Torture"?["Impaler","Launch bays"]:["Weapons battery","Impaler"])],1)];
-  if(id==="Basha")return [...rows.slice(0,2),...select(["Gunz","Heavy gunz","Torpedo launcha"],2)];
+  if(["Wraithship","Dragonship","Shadowhunter"].includes(id))rows=select([id==="Shadowhunter"?"Phantom lance":"Pulsar lance","Weapons battery","Torpedoes","Launch bays"]);
+  if(["Torture","Corsair","Succubus"].includes(id))rows=[rows[0],...select(["Torpedoes","Phantom lance",...(id==="Torture"?["Impaler","Launch bays"]:["Weapons battery","Impaler"])],1)];
+  if(id==="Basha")rows=[...rows.slice(0,2),...select(["Gunz","Heavy gunz","Torpedo launcha"],2)];
   if(has("Fast Clipper"))return [];
   if(e.widowmakers)rows=rows.filter(row=>!/weapons? battery/i.test(row[0]));
-  if(id==="Hammer")rows.splice(has("Prow torpedoes")?1:2,1);
+  if(id==="Hammer")rows[2][0]="OR "+rows[2][0];
+    if(id==="Bastion")rows.push(["OR Dorsal Torpedoes","Speed: 30cm","4","All round"]);
   if(id==="Kroot"){rows[0][2]=String(12+2*(has("+2 HP")-has("−2 HP")));if(has("+15cm range"))rows[0][1]="45cm";}
-  if(e.form.mode==="venerable"){
+  if(e.form.mode==="venerable"&&id!=="Seditio"){
    if(has("Refit · S6 torpedoes")){
     rows=rows.filter(row=>!row[0].startsWith("Prow"));
     rows.unshift(["Prow Torpedoes","Speed: 30cm","6","Front"]);
@@ -64,21 +77,46 @@ const Reference=(()=>{
   }
   rows=rows.flatMap(row=>{
     const name=row[0];
-    if(has("Hammer of Justice")&&/weapons? battery/i.test(name)){row[1]="45cm";row[2]="6";}
+    if(has("Dauntless prow")&&/Prow Nova Cannon/i.test(name))return [["Prow Lance Battery","30cm","3","Front"]];
+      if(has("Hammer of Justice")&&/weapons? battery/i.test(name)){row[1]="45cm";row[2]="6";}
     if(id==="Hulk"&&has("Torpedo Bommerz")&&/launch bay/i.test(name))row[1]+=" / Torpedo Bommerz: 20cm";
     if(has("30cm batteries")&&/Weapons Battery/i.test(name)){row[1]="30cm";row[2]="10";}
     if(has("Lance gun decks")&&/Weapons Battery/i.test(name))return [[name,"45cm","4",row[3]],[name.split(" ")[0]+" Lance Battery","45cm","2",row[3]]];
     if(has("Dorsal lance")&&id!=="Slayer"&&/Prow Torpedo/i.test(name))return [];
-    if(has("Thunderhawks")&&/launch bay/i.test(name)){row[1]="Thunderhawks: 20cm";row[2]=Math.ceil(parseInt(row[2])/2)+" squadrons";}
-    if(has("Orbital mines")&&/launch bay/i.test(name))row[1]="Orbital Mines";
-    if(has("Nova Cannon")&&/Prow Torpedo/i.test(name))return [WEAPONS[109][0]];
+    if(/launch bay/i.test(name)){
+        if(e.form.fleet==="nemesis")row[1]="Furies: 30cm / Marauders: 20cm / Sharks: 30cm";
+        if(has("Shark Assault Boats")||has("Ordo Xenos Stormtroopers"))row[1]+=" / Sharks: 30cm";
+        if(has("Assault Karrier"))row[1]="Assault Boats: 30cm";
+        if(has("Thunderhawks")||has("Thunderhawk gunships")){
+          const size=Math.ceil(parseInt(row[2])/2);
+          row[1]="Thunderhawks: 20cm";row[2]=size+(size===1?" squadron":" squadrons");
+        }
+        if(e.noDreadclaws)row[1]=row[1].split(" / ").filter(w=>!w.includes("Dreadclaw")).join(" / ");
+        if(e.khorneFleet)row[1]=row[1].split(" / ").filter(w=>/Dreadclaw|Thunderhawk/.test(w)).join(" / ")||"—";
+        if(!beforePayload){
+          if(has("Orbital mines"))row[1]="Orbital Mines";
+          else if(has("Torpedo bombers"))row[1]+=e.form.race==="OR"?" / Torpedo Bommerz: 20cm":" / Torpedo Bombers: 20cm";
+          if(has("Vampire Raiders"))row[1]+=" / Vampire Raiders: 25cm";
+        }
+      }
+      if(has("Gravitic launcher")&&/Torpedo/i.test(name))return [["Gravitic Launcher","Speed: 20–40cm",row[2],row[3]]];
+      if(has("Xeno Gravhooks")&&/^(Port|Starboard) Weapons? Batter/i.test(name))row[2]=String(+row[2]/2);
+      if(has("Shokk-Attack Lance")&&/Prow Heavy Gunz/i.test(name))return [["Shokk-Attack Lance","30cm","4+","Front"]];
+      if(/heavy gunz/i.test(name)&&!has("Torpedo launcha")){
+        if(gubbin(e,"Looted Lances")){
+          const range=e.form.type==="E"?15:/prow/i.test(name)&&id!=="Rok"?45:30;
+          return [[name.replace(/heavy gunz.*/i,"Lance Battery"),range+"cm","2",row[3]]];
+        }
+        if(gubbin(e,"Maniac Gunners"))row[1]="30cm";
+      }
+      if(has("Prow bombardment cannon")&&/Prow (Torpedo|Lance)/i.test(name))return [["Prow Bombardment Cannon","30cm","3","L/F/R"]];
+          if(has("Nova Cannon")&&/Prow Torpedo/i.test(name))return [WEAPONS[109][0]];
     if(has("Vengeance prow")&&/Torpedo/i.test(name))return [];
     if(has("Furious prow")&&/Torpedo/i.test(name))row[2]="9";
     if(has("Torpedo launcha")&&/Prow Heavy/i.test(name))return [["Torpedo launcha","Speed: 30cm","D6+2","Front"]];
     if(has("Prow torpedoes")&&(/Prow Lance/i.test(name)||id!=="Hammer"&&/Prow Launch/i.test(name)))return [["Prow Torpedoes","Speed: 30cm",id==="Despoiler"?"8":"6","Front"]];
     if(has("Bombardment cannon")&&/Prow Launch/i.test(name))return [["Prow Bombardment Cannon","30cm","3","Front"]];
     if(has("Lance")&&/Prow Bombardment/i.test(name))return [["Prow Lance","30cm","1","L/F/R"]];
-    if(has("Prow bombardment cannon")&&/Prow (Torpedo|Lance)/i.test(name))return [["Prow Bombardment Cannon","30cm","3","L/F/R"]];
     if(has("45cm weapon batteries")&&/Weapons? Battery/i.test(name))row[1]="45cm";
     if(has("45cm dorsal lances")&&/Dorsal Lance/i.test(name))row[1]="45cm";
     if(has("45cm psychic cannon")&&/Psychic/i.test(name))row[1]="45cm";
@@ -89,14 +127,20 @@ const Reference=(()=>{
   if(id==="Conveyor"){
    const logistics=has("Repair Tender")+has("Fuel Tanker")+has("Heavy Transport");
    if(logistics)for(const row of rows){
-    if(row[0].includes("Dorsal")){row[0]="Dorsal xenolance";row[1]="30cm";row[2]="1";continue;}
+    if(row[0].includes("Dorsal")){row[0]="Dorsal xenolance";row[1]="30cm";row[2]="1";row[3]="L/F/R";continue;}
     row[1]=(30+15*has("Logistics · range"))+"cm";
     if(row[0].includes("Prow"))row[2]=String(+row[2]+logistics+4*has("Logistics · prow firepower"));
     else if(has("Logistics · broadside lances")){row[0]=row[0].split(" ")[0]+" Lance Battery";row[2]="3";}
     else row[2]=String(+row[2]+logistics);
    }
   }
-  if(id==="Hulk"&&has("Boarding Torpedoes"))rows.push(["Boarding Torpedoes","Speed: 20cm","2D6","—"]);
+  if(e.khorneFleet)for(const row of rows)if(/Torpedo/i.test(row[0]))row[0]="Boarding Torpedoes";
+    if(id==="Xenos"&&e.xenolance){
+      rows[0][0]=e.xenolance;
+      if(e.xenolance==="Long Range Lances"){rows[0][1]="45cm";rows[0][3]="L/F/R";}
+    }
+    if(id!=="Hulk"&&(has("Boarding Torpedoes")||has("Assault Karrier")))rows.push(["Boarding Torpedoes","Speed: 20cm","D6+2","Front"]);
+    if(id==="Hulk"&&has("Boarding Torpedoes"))rows.push(["Boarding Torpedoes","Speed: 20cm","2D6","—"]);
   if(has("Dorsal bombardment cannon"))rows.push(["Dorsal Bombardment Cannon","30cm","3","L/F/R"]);
   if(has("Dorsal lance"))rows.push(["Dorsal Lance",id==="Slayer"?"60cm":"30cm","1","L/F/R"]);
   return rows;
@@ -161,5 +205,5 @@ const Reference=(()=>{
    r.groups.map(group=>{const e=group[0];return '<section><strong>'+esc(Roster.groupName(group))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")+
    '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';
  }
- return {summary,quota,stats,arms,headers,detail,source,render,restrictions};
+ return {summary,quota,stats,arms,exempt,headers,detail,source,render,restrictions};
 })();

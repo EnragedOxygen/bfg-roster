@@ -31,7 +31,8 @@ const Squadrons=(()=>{
    check(!different(ships,type),prefix+"separate battleships, grand cruisers and cruisers (p. 39).");
    check(ships.length>=2&&ships.length<=max,prefix+"2–"+max+" ships (p. 39).");
    check(!ships.some(e=>q(e,"Combined Squadron")),prefix+"a ship cannot also join a Combined Squadron.");
-   check(!different(ships,e=>e.form.race==="AM"),prefix+"Mechanicus ships only (p. 133).");
+   if(ships.some(e=>e.form.id==="Blackship"))check(ships.every(e=>e.form.id==="Blackship"),prefix+"Blackship may only join another Blackship (p. 166).");
+      check(!different(ships,e=>e.form.race==="AM"),prefix+"Mechanicus ships only (p. 133).");
    check(!different(ships,sk),prefix+"same Warlord required (p. 287).");
    if(r.army==="armageddon"||ships.some(e=>q(e,"Space Marine Captain")))
     check(!different(ships,marine),prefix+"Space Marines must stay separate (pp. 119, 162).");
@@ -52,7 +53,7 @@ const Squadrons=(()=>{
    const id=q(host,"Combined Squadron"),rt=host.form.mode==="det",het=host.form.mode==="het";
    const members=escorts.filter(e=>sq(e)===id);
    const prefix="Combined Squadron "+id+" · ";
-   const min=rt||het?2:1;
+   const min=rt||het&&!q(host,"Lead main fleet")?2:1;
    check(members.length>=min&&members.length<=6,prefix+min+"–6 escorts with this Squadron number.");
    if(rt){
     check(members.every(rtEscort)&&escorts.filter(rtEscort).every(e=>sq(e)===id),prefix+"use the RT detachment escorts and auxiliaries (p. 185).");
@@ -65,17 +66,43 @@ const Squadrons=(()=>{
   }
  }
 
+ // Price ceilings apply to each group individually, including automatic groups.
+ // At these prices a 65 pt Eldar ship needs two 40 pt wingmates, and a
+ // 75 pt ship cannot fit. A fourth 40 pt vessel never fits the same squadron.
+ function xenoMinimum(prices){
+  const n=prices.length;
+  const total=prices.reduce((s,p)=>s+p,0);
+  const max=Math.floor(n/3);
+  const floor=Math.min(...prices);
+  const high=prices.filter(p=>p>=40).length;
+  if(prices.some(p=>p+2*floor>150))return max+1;
+  if(floor>=40){
+   const expensive=prices.filter(p=>p>=65).length;
+   if(n%3||expensive*2>prices.filter(p=>p===40).length)return max+1;
+   return max;
+  }
+  return Math.max(Math.ceil(n/6),Math.ceil(total/150),Math.ceil(high/3),Math.ceil(n/Math.floor(150/floor)));
+ }
+
  // Each explicit number represents one indivisible unit. A zero bucket can be
  // partitioned into any legal number of squadrons between min and max.
  function escorts(r,check){
   const a=r.army,all=r.entries,state=r.squadrons;
   const orks=["clanz","waaagh"].includes(a),pirates=a==="pirates";
+    if(orks){
+      for(const [id,rocks] of groupBy(all.filter(e=>e.form.id==="Rok"&&sq(e)),sq)){
+        check(rocks.length<=4&&!different(rocks,sk),"Rok Squadron "+id+" · 1–4 Roks under one Warlord (pp. 286–287).");
+        const budget=state.roks.get(sk(rocks[0]))||0;
+        state.roks.set(sk(rocks[0]),budget+1);
+      }
+    }
   const list=all.filter(e=>(e.form.type==="E"||pirates&&e.form.type==="T"||
    a==="traders"&&e.form.type==="T"&&e.form.id!=="Conveyor"&&sq(e))&&!gunship(e));
   combined(r,list,check);
   const [lo,hi]=orks?[3,10]:a==="vanguard"?[6,12]:a==="hive"?[1,12]:pirates?[3,6]:[2,6];
   const kind=e=>{
    if(e.combined)return "combined";
+      if(["commerce","protection"].includes(a)&&e.form.id==="Messenger"&&!sq(e))return "Messenger";
    if(rtEscort(e))return "RT";
    if(e.form.mode==="het")return "Hereticus";
    if(e.form.race==="AM")return "Mechanicus";
@@ -116,11 +143,40 @@ const Squadrons=(()=>{
   let widowGroups=0;
   for(const ships of [...explicit.values(),...autos.values()]){
    const id=sq(ships[0]),size=ships.length,label="Squadron "+(id||"auto")+" · ";
-   const min=id?1:Math.ceil(size/hi),max=id?1:Math.floor(size/lo);
+   let min=id?1:Math.ceil(size/hi);
+   const max=id?1:Math.floor(size/lo);
+   if(!id&&orks){
+    const bosses=ships.filter(commander);
+    // Auto squadrons still need enough distinct Tiddlas for the Skwadron.
+    if(a==="clanz"&&bosses.length){
+     const key=sk(ships[0]);
+     const leader=bosses[0];
+     const extra=leader.form.options.find((o,i)=>o.group==="Re-rolls"&&leader.counts[i]);
+     const rest=all.filter(e=>sk(e)===key&&e.form.type!=="E").length;
+     const used=state.tiddlas.get(key)?.max||0;
+     min=Math.max(min,2+Number(extra?.name[1]||0)-rest-used);
+    }
+    min=Math.max(min,bosses.length);
+    if(bosses.length>1&&min<=max){
+     const others=ships.filter(e=>!commander(e));
+     let i=0;
+     for(let group=0;group<min;group++){
+      const end=Math.min(i+hi,size-(min-group-1)*lo);
+      if(bosses[group])ships[i++]=bosses[group];
+      while(i<end)ships[i++]=others.shift();
+     }
+    }
+   }
    // A lone unassigned Cargo Vessel can fill the transport slot (pp. 184, 186).
    // An explicit escort number still requires a legal squadron.
    const loneCargo=a==="traders"&&!id&&size===1&&ships[0].form.id==="Cargo";
-   const loneAllowed=size===1&&(ships[0].form.id==="Messenger"||ships[0].combined||loneCargo);
+   const messengers=ships.filter(e=>e.form.id==="Messenger").length;
+      const loneAllowed=size===1&&(messengers||ships[0].combined||loneCargo);
+      if(id&&messengers&&["commerce","protection"].includes(a)){
+        check(size===1||ships.some(e=>e.form.id==="Castellan"||a==="commerce"&&e.form.id==="Defender")&&
+          ships.every(e=>["Castellan","Messenger"].includes(e.form.id)||a==="commerce"&&e.form.id==="Defender"),
+          label+"Messenger · fly alone or with Castellans"+(a==="commerce"?" / Defenders":"")+" (pp. 313–314).");
+      }
    const ok=loneAllowed||(size>=lo&&(id?size<=hi:min<=max));
    check(ok,label+size+" × escorts · "+lo+"–"+hi);
    if(a==="clanz"){
@@ -132,13 +188,14 @@ const Squadrons=(()=>{
    }
    if(a==="traders"&&!loneCargo&&kind(ships[0])!=="Transport")state.rtCount+=min;
    if(pirates){
-    if(ok)state.pirateCount+=max;
     if(ships.some(e=>e.form.mode==="xeno")){
-     const value=ships.reduce((sum,e)=>sum+e.form.cost,0);
-     const needed=id?1:Math.max(min,Math.ceil(value/150));
+      if(ok)state.xenoMax+=max;
+     const prices=ships.map(e=>e.form.cost+e.form.options.reduce((s,o,i)=>s+Roster.optionCost(o,e.counts[i],e,r),0));
+     const value=prices.reduce((sum,cost)=>sum+cost,0);
+     const needed=id?1:xenoMinimum(prices);
      state.xenosCount+=needed;
      check(value<=150*needed&&needed<=max,label+"Xenos squadron · ≤ 150 pts (p. 188).");
-    }
+      }else if(ok)state.pirateCount+=max;
    }
    if(ships.some(e=>q(e,"Widowmakers"))){
     widowGroups++;
@@ -151,7 +208,15 @@ const Squadrons=(()=>{
    for(let i=0;i<min;i++){
     const end=id?size:Math.min(start+hi,size-(min-i-1)*lo);
     const members=ships.slice(start,end);
-    const buyer=members.find(e=>q(e,"Random Navy Crew Skill"));
+    if(orks){
+          const leaders=members.filter(commander);
+          check(leaders.length<=1,label+"one Warlord per escort squadron.");
+          for(const leader of leaders){
+            const shared=leader.form.options.filter((o,i)=>o.group==="Gubbins"&&leader.counts[i]).map(o=>o.name);
+            if(shared.length)for(const e of members)e.gubbins=shared;
+          }
+        }
+        const buyer=members.find(e=>q(e,"Random Navy Crew Skill"));
     if(buyer){
      const peers=members.map(e=>e.id);
      for(const e of members){
@@ -162,7 +227,8 @@ const Squadrons=(()=>{
     start=end;
    }
   }
-  check(widowGroups<=1,"Widowmakers · only one 24th Destroyer Squadron (p. 117).");
+  if(pirates)state.pirateCount+=Math.min(state.xenoMax,Math.ceil(r.budget/1000));
+    check(widowGroups<=1,"Widowmakers · only one 24th Destroyer Squadron (p. 117).");
  }
 
  function hooks(e){
@@ -254,14 +320,31 @@ const Squadrons=(()=>{
   }
  }
  function prepare(r){
-  r.squadrons={tiddlas:new Map(),rtCount:0,pirateCount:0,xenosCount:0};
+  r.squadrons={tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
   const check=(ok,message)=>{if(!ok)r.messages.push(message);};
-  capitals(r,check);
+  if(["black","legion"].includes(r.army)){
+      const leader=r.entries.find(commander);
+      const nurgle=leader&&(q(leader,"Nurgle")||leader.form.id==="Terminus");
+      for(const e of r.entries)if(e.form.race==="CH"){
+        e.noDreadclaws=!!(nurgle||q(e,"Nurgle")||e.form.id==="Terminus");
+        e.khorneFleet=!!(leader&&q(leader,"Khorne"));
+      }
+    }
+    capitals(r,check);
   escorts(r,check);
   if(r.army==="commerce"||r.army==="protection")assignHooks(r,check);
   if(r.army==="clanz"){
-   const fast=new Set(r.entries.filter(e=>commander(e)&&q(e,"Evil Sunz")).map(sk));
-   for(const e of r.entries)e.evilSunz=fast.has(sk(e));
+   const leaders=new Map(r.entries.filter(commander).map(e=>[sk(e),e]));
+      for(const e of r.entries){
+        const leader=leaders.get(sk(e));
+        if(!leader)continue;
+        e.evilSunz=!!q(leader,"Evil Sunz");
+        const bonus=q(leader,"Deathskullz")?["Looted Lances","Looted Torpedoes"]:q(leader,"Bad Moonz")?["Maniac Gunners"]:[];
+        if(bonus.length){
+          e.gubbins=[...new Set([...(e.gubbins||[]),...bonus])];
+          if(e===leader)check(!bonus.some(name=>q(e,name)),"Clan upgrade already includes "+bonus.join(" / ")+" (p. 270).");
+        }
+      }
   }
  }
  function reminders(r){
@@ -270,11 +353,50 @@ const Squadrons=(()=>{
    notes.push("Young Gunz · After Leadership swaps, an escort squadron at Ld 5–6 gains one free Ork escort costing no more than its cheapest paid escort. Maximum 10 ships. Apply before Mob Rule (+1 Ld while over five models). BBGM p. 266.");
   }
   if(r.entries.some(e=>e.form.mode==="det"))notes.push("Rogue Trader detachment · No main fleet re-rolls. A Veteran Rogue Trader’s re-roll covers the cruiser and its accompanying escorts, separate or combined (p. 185).");
-  if(r.entries.some(e=>e.form.mode==="het"))notes.push("Ordo Hereticus detachment · Separate Command Checks. No main fleet re-rolls. Scribe re-rolls apply only inside the detachment (p. 168).");
+  if(r.entries.some(e=>e.form.mode==="het"&&e.form.id==="Blackship"&&!q(e,"Lead main fleet")))notes.push("Ordo Hereticus detachment · Separate Command Checks. No main fleet re-rolls. Scribe re-rolls apply only inside the detachment (p. 168).");
   if(r.entries.some(e=>e.widowmakers))notes.push("Widowmakers · Enemy contacts grant +2 instead of +1 on Leadership tests. No weapons batteries (p. 117).");
   if(r.entries.some(e=>q(e,"Fast Clipper")))notes.push("Fast Clipper · Advanced Drive Technology adds 5cm Speed and +1D6 on All Ahead Full (pp. 178, 184).");
   if(r.entries.some(e=>e.crewShared))notes.push("Imperial Navy Crew Skill · One roll and one 10 pt charge per escort squadron (p. 178).");
-  return notes;
+  const any=fn=>r.entries.some(fn);
+    const has=name=>any(e=>q(e,name));
+    if(r.army==="dominion")notes.push("Dominion · Attack Rating "+(any(e=>["reserve","mech","det","escort"].includes(e.form.mode))?2:3)+" (p. 162).");
+    if(any(e=>e.form.mode==="ally"))notes.push("Gothic · Corsair allies make separate Command Checks. No fleet re-rolls or Push The Limit (p. 118).");
+    if(any(e=>e.form.race==="AM")){
+      notes.push("Mechanicus and other ships cannot share fleet re-rolls (p. 133).");
+      if(any(e=>e.form.race==="AM"&&e.form.type!=="E"&&e.form.id!=="Ark"))notes.push("Gifts of the Omnissiah · Roll D6 per Mechanicus capital ship except the Ark. Re-roll inapplicable results. Select the Archmagos gift before rolling. Maximum two gifts (pp. 133–134, 149).");
+    }
+    if(any(e=>e.form.id==="Rok"&&r.army==="clanz"))notes.push("Rok Squadron · Use groups of one to four under the same Warlord (p. 287).");
+    if(any(e=>e.form.mode==="demi"))notes.push("Demiurg · No fleet commander, fleet re-rolls or mixed squadrons (p. 310).");
+    if(r.army==="traders"&&any(e=>["reserve","merc"].includes(e.form.mode)))notes.push("Veteran Rogue Trader re-rolls exclude reserves and allies (p. 186).");
+    if(r.army==="pirates")notes.push("Pirate Captains · One re-roll each plus purchases. Use at most one per captain per turn. Xenos freebooters cannot use them (p. 188).");
+    if(any(e=>e.form.id==="Xenos"&&!e.xenolance))notes.push("Xenolance · Roll D6 once for all Xenos Vessels in this fleet (p. 182).");
+    if(has("Random Xenotech"))notes.push("Random Xenotech · Roll D6 per upgraded Rogue Trader cruiser (p. 178).");
+    if(has("Xeno Gravhooks"))notes.push("Xeno Gravhooks · Up to two special escorts, including at most one Defence Monitor. Speed 25cm, turns 90°. Check attachments separately (p. 165).");
+    if(has("Radical · Xenotech"))notes.push("Xenotech · Roll 2D6 per upgraded Blackship. A Lord Inquisitor on board may choose the system (p. 165).");
+    if(has("Lead main fleet"))notes.push("Ordo Hereticus · The Inquisitor commands the fleet. Each Scribe grants one fleet re-roll (p. 168).");
+    if(has("Repair Tender")||has("Fuel Tanker")||has("Heavy Transport"))notes.push("Logistics Squadron · Ld 7, no transport capacity. Roll for the High Conveyor’s dorsal xenolance separately (p. 187).");
+    if(has("Farseer"))notes.push("Farseer · One re-roll for its ship, a squadron mate or an escort squadron within 15cm (p. 251).");
+    if(r.army==="nemesis"&&any(e=>Reference.arms(e).some(row=>/launch bay/i.test(row[0]))))notes.push("Warhost Nemesis · Carriers with base Leadership 8+ gain Expert Pilots in one-off games (p. 228).");
+    if(any(e=>["Hero","Custodian","Protector","Emissary"].includes(e.form.id)))notes.push("Prow Deflector · 6+ front armour until prow critical damage (pp. 293, 298–300).");
+    if(any(e=>e.form.id==="Slayer"))notes.push("Daemon Slayer · Roll for Gifts of the Omnissiah. Use Mechanicus leadership, boarding and Hit-and-Run rules (p. 174).");
+    if(any(e=>e.form.id==="Hammer"))notes.push("Hammer · Fire either Torpedoes or Bombardment Kannon in a turn. Reload before firing either again (p. 275).");
+    if(any(e=>e.form.id==="Bastion"))notes.push("Bastion · Launch either attack craft or torpedoes after reloading (p. 312).");
+    if(any(e=>e.noDreadclaws))notes.push("Nurgle · No Dreadclaws on marked ships or ships under a Nurgle Warmaster (p. 190).");
+    if(any(e=>e.khorneFleet))notes.push("Khorne Warmaster · Only Boarding Torpedoes, Dreadclaws and Thunderhawks (p. 190).");
+    if(has("Assault Karrier"))notes.push("Assault Karrier · Boarding Torpedoes included. Launch one extra assault boat when launching normally. Fleet launch capacity stays unchanged (p. 269).");
+    if(any(e=>Fleet.gubbin(e,"Maniac Gunners")))notes.push("Maniac Gunners · Re-roll Gunz firepower. Heavy Gunz suffer a right column shift beyond 15cm (p. 268).");
+    if(r.army==="clanz")notes.push("Warlord · One included re-roll, usable only within the Warlord’s Skwadron (p. 287).");
+    if(r.army==="harvest")notes.push("Necron fleet · One included fleet re-roll. A Sepulchre sets Leadership to 10 and takes flagship priority (p. 324).");
+    if(r.army==="vanguard")notes.push("Vanguard · Squadron Leadership equals remaining vessels, maximum 10 (p. 337).");
+    if(r.army==="hive"&&any(e=>e.form.id==="Hive"))notes.push("Hive Ship · Leadership 8 unless upgraded to 9. Declare an Imperative before rolling (p. 338).");
+    for(const e of r.entries){
+      const cmd=commander(e);
+      if(!cmd||cmd.name.includes("Hereticus")||r.army==="clanz"||r.army==="pirates")continue;
+      const bought=e.form.options.find((o,i)=>o.group==="Re-rolls"&&e.counts[i]);
+      const base=["mechanicus","crusade","dominion","knights","craft","corsairs","dark"].includes(r.army)?0:1;
+      notes.push(cmd.name+" · "+(cmd.name==="Abaddon"?"1 re-roll per turn":(base+Number(bought?.name[1]||0))+" re-roll(s) · "+base+" included")+".");
+    }
+    return notes;
  }
  return {prepare,reminders,carrier,gunship,number,hooks};
 })();

@@ -451,6 +451,7 @@ const RosterShare = (() => {
   function encode(raw,roster) {
     const mask=0;
     const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),mask];
+    if(raw.scenario)header.push(encodeText(JSON.stringify(raw.scenario)));
     const rows=[header.join(".")], seen=new Map();
     for (const [index,e] of roster.entries.entries()) {
       const options=Roster.options(e.form);
@@ -479,10 +480,11 @@ const RosterShare = (() => {
     if (!hash.startsWith(prefix)) throw invalid();
     const [header,...rows]=hash.slice(prefix.length).split("~",3002);
     const fields=header.split(".");
-    if (rows.length>3000 || fields.length!==5 || !["0","1","2","3"].includes(fields[4])) throw invalid();
+    if (rows.length>3000 || ![5,6].includes(fields.length) || !["0","1","2","3"].includes(fields[4])) throw invalid();
     const [army,budget,revision,title,mask]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
       entries:[]};
+    if(fields.length===6)item.scenario=JSON.parse(decodeText(fields[5]));
     for (const row of rows) {
       if (!row.includes(".")) {
         const original=item.entries[number(row)];

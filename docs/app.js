@@ -217,7 +217,7 @@
       '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
       Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>' + t("Кораблей · ") +
       roster.activations.length + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
-    $("checks").innerHTML = roster.entries.length ? warningList(Roster.problems(roster)) +
+    $("checks").innerHTML = roster.entries.length||roster.scenario ? warningList(Roster.problems(roster)) +
       roster.reminders.map(s=>'<p class="subtle">'+esc(s)+'</p>').join("") : "";
     if (!roster.entries.length) {
       $("roster-list").innerHTML = '<div class="empty"><div class="empty-mark" aria-hidden="true"></div><strong>' + t("Ростер пока пуст") + '</strong><p>' + t("Выберите корабль в каталоге и нажмите «+».") + '</p></div>';
@@ -304,7 +304,21 @@
     open("settings",t("Настройки ростера"), '<form id="settings-form"><label class="field">' + t("Название ростера") + '<input id="roster-title" maxlength="200" placeholder="' + t("Новый ростер") + '" value="' +
       esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
       raw.budget + '"></label>' +
+      '<label class="field">'+tr("Сценарные покупки","Scenario purchases")+'<select id="scenario"><option value="">'+tr("Без сценария","No scenario")+'</option>'+
+      Object.entries(Scenarios.names).map(([k,name])=>'<option value="'+k+'"'+(raw.scenario?.id===k?' selected':'')+'>'+esc(name)+'</option>').join("")+'</select></label>'+
+      '<div id="scenario-fields"></div>'+
       '<button class="primary">' + t("Применить") + '</button></form>');
+    const draw=()=>{
+      const id=$("scenario").value;
+      const budget=$("budget").valueAsNumber||raw.budget;
+      const values=raw.scenario?.id===id?{...raw.scenario}:{};
+      if($("scenario-fields").dataset.id===id)for(const el of document.querySelectorAll("[data-scenario]"))values[el.dataset.scenario]=el.valueAsNumber;
+      $("scenario-fields").dataset.id=id;
+      $("scenario-fields").innerHTML=Scenarios.controls({...roster,budget},id,values,esc);
+    };
+    $("scenario").onchange=draw;
+    $("budget").oninput=draw;
+    draw();
   }
   function editor(id, keep = false) {
     const e = roster.entries.find(entry => entry.id === id);
@@ -331,6 +345,12 @@
         if(!values.has(current))values.set(current,"#"+current+" · "+tr("носитель удалён","missing carrier"));
         const choices=[...values].map(([value,label])=>'<option value="'+value+'"'+(current===value?' selected':'')+'>'+esc(label)+'</option>').join("");
         return '<label class="edit-row mount-select"><span class="form-name">'+tr("Носитель","Carrier")+'</span><select data-opt="'+i+'" data-act="carrier">'+choices+'</select></label>';
+      }
+      if(opt.name==="Exterminator"&&roster.scenario==="ex"&&!Reference.exempt(e)){
+        const prows=Reference.arms(e,false,true).filter(row=>/^Prow/i.test(row[0]));
+        if(!prows.length&&!e.counts[i])return "";
+        return '<label class="edit-row mount-select"><span class="form-name">Exterminator · '+tr("заменить","replace")+'</span><select data-opt="'+i+'" data-act="amount-select">'+
+          ['—',...prows.map(row=>row[0])].map((label,n)=>'<option value="'+n+'"'+(e.counts[i]===n?' selected':'')+'>'+esc(label)+'</option>').join("")+'</select></label>';
       }
       if(opt.name==="Random Navy Crew Skill"&&e.crewShared&&!e.counts[i])
         return '<div class="edit-row"><span>Random Navy Crew Skill</span><span class="subtle">'+tr("Уже куплено для эскадры","Already purchased for this squadron")+'</span></div>';
@@ -403,6 +423,7 @@
     // Clear dependent choices only when the corresponding model has disappeared.
     // Saved/imported data stays untouched until the user edits this formation.
     const next={...e,counts};
+    if(opt.name==="Exterminator")next.exterminator=val;
     opts.forEach((x,i)=>{
       if (counts[i] && x.configuration && x.conditional && x.limit && !x.limit(next,roster) && x.limit(e,roster)) counts[i]=0;
     });
@@ -604,7 +625,7 @@
       if (e.target.value !== "") setQty(Number(e.target.value), 1);
       else if (e.target.dataset.selected !== "") setQty(Number(e.target.dataset.selected), 0);
     }
-    if (e.target.dataset.act === "carrier") setQty(Number(e.target.dataset.opt),Number(e.target.value));
+    if (["carrier","amount-select"].includes(e.target.dataset.act)) setQty(Number(e.target.dataset.opt),Number(e.target.value));
     if (e.target.dataset.act === "amount") setQty(Number(e.target.dataset.opt), e.target.valueAsNumber);
     if (e.target.id === "import-file" && e.target.files[0]) {
       try {
@@ -624,6 +645,15 @@
     const budget = $("budget").valueAsNumber, title = $("roster-title").value.trim();
     if (!Number.isSafeInteger(budget) || budget <= 0) return;
     raw.title = title; raw.budget = budget;
+    const scenario=$("scenario").value;
+    if(scenario){
+      raw.scenario={id:scenario};
+      for(const field of document.querySelectorAll("[data-scenario]"))if(field.valueAsNumber)raw.scenario[field.dataset.scenario]=field.valueAsNumber;
+    }else delete raw.scenario;
+    if(scenario!=="ex")for(const entry of raw.entries){
+      const choice=entry.choices.find(c=>c[0]==="Exterminator");
+      if(choice)choice[1]=0;
+    }
     if (raw.revision !== ARMY_INDEX[raw.army].date) raw.revision = ARMY_INDEX[raw.army].date;
     hasEdits = true; renderAll(); close();
   });
