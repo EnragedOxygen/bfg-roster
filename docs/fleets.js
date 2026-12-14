@@ -414,7 +414,11 @@ function setup(f) {
   add("Chaos Lord",25);
   if(id!=="Terminus")pick("Mark","Nurgle:35|Tzeentch:30|Slaanesh:25|Khorne:20");
   if(a==="black"&&legion[id])add("Chaos Space Marines",legion[id]-f.cost);
-  if(a==="legion"||legion[id]||id==="Terminus")add("Terminator Boarding Party",15);
+  if(a==="legion"||legion[id]||id==="Terminus"){
+   if(id!=="Terminus")pick("Legion","Black Legion|World Eaters|Emperor’s Children|Death Guard|Thousand Sons|Other Legion");
+   if(WEAPONS[f.page]?.some(row=>/launch bay/i.test(row[0])))add("Thunderhawks");
+   add("Terminator Boarding Party",15);
+  }
   if((a==="black"&&!is("Killer Terminus"))||(a==="legion"&&legion[id]))add("Daemonship",(({B:50,G:40,H:25})[type]||20)+(a==="legion"?hulls[id].cost-f.cost:0));
  }
  if(a==="nemesis"&&cap(f))add("Renegade Captain",25);
@@ -487,7 +491,7 @@ function setup(f) {
   if(bays.length&&race!=="TY"){
    const bayCount=bays.reduce((s,row)=>s+(parseInt(row[2])||0),0);
    if(pool(type)==="C"&&type!=="G"&&bayCount)add("Orbital mines",5*bayCount,{note:"p. 31",price:(n,e)=>5*n*(bayCount-(q(e,"Reduced launch bays")?2:0))});
-   if(bays.some(row=>/Starhawks?|Doomfires?|Phoenix|Mantas?|Bombers?|Razorwing|Bommerz/i.test(row[1]))||id==="Protector")add("Torpedo bombers",["EL","DE","TA"].includes(race)?15:10,{note:"p. 34"});
+   if(bays.some(row=>/Starhawks?|Doomfires?|Phoenix|Mantas?|Bombers?|Razorwing|Bommerz/i.test(row[1]))||id==="Protector"||race==="OR")add("Torpedo bombers",["EL","DE","TA"].includes(race)?15:10,{note:"p. 34"});
   }
  }
  if(type==="E"&&native&&a!=="mechanicus"&&fleets[a].some(h=>h.mode==="det"))add("RT auxiliary");
@@ -502,6 +506,15 @@ function checkShip(e){
  const rr=selected(e,"Re-rolls");
  if(rr)requires(cmd&&!cmd.name.includes("Hereticus"),"Re-rolls require the corresponding commander.");
  if(a==="craft"&&rr&&!has("Eldar Hero"))requires(rr.cost===25,"Eldar Admiral · max 1 re-roll");
+ if(has("Nova Cannon")&&["Lunar","Tyrant","mLunar","mTyrant","mGothic"].includes(id))requires(!has("Power Ram"),"Power Ram · only without a Nova Cannon.");
+ if(selected(e,"Legion")||has("Thunderhawks")){
+  requires((a==="legion"||has("Chaos Space Marines")||id==="Terminus")&&!has("Daemonship"),"Legion · Chaos Space Marine crew required.");
+  const mark=selected(e,"Mark")?.name;
+  for(const [legion,required] of Object.entries({"World Eaters":"Khorne","Emperor’s Children":"Slaanesh","Thousand Sons":"Tzeentch","Death Guard":"Nurgle","Other Legion":undefined})){
+   if(has(legion))requires(mark===required,legion+" · "+(required||"no Mark of Chaos")+" (p. 191).");
+  }
+  if(has("Thunderhawks"))requires(!has("Torpedo bombers")&&!has("Orbital mines")&&Reference.arms(e).some(row=>/launch bay/i.test(row[0])),"Thunderhawks · launch bays with Thunderhawks only.");
+ }
  if(has("Chaos Lord")||has("Renegade Captain"))requires(!cmd,"One officer per ship.");
  if(selected(e,"Mark"))requires(cmd||has("Chaos Lord")||has("Daemonship")||has("Chaos Space Marines")||a==="legion","Mark · requires a commander, Lord, Daemonship or CSM crew.");
  if(has("Daemonship"))requires(!cmd&&!has("Chaos Lord")&&!has("Chaos Space Marines")&&!has("Terminator Boarding Party"),"Daemonship · incompatible with officers and Space Marines.");
@@ -528,6 +541,7 @@ function checkShip(e){
  if(has("Assault Karrier"))requires((has("Torpedo launcha")||has("Prow torpedoes"))&&!has("Boarding Torpedoes"),"Assault Karrier · torpedo variant required, boarding torpedoes included.");
  if(has("Maniac Turrets"))requires(!has("Extra Turrets"),"Maniac Turrets · incompatible with Extra Turrets.");
  if(e.form.type==="E")requires(!["Extra Power Field","Maniac Turrets","Mega-Armoured Boarding Parties","Mad Meks","Ram Prow","Tellyporta"].some(has),"Gubbins · capital ships only (p. 268).");
+ if(has("Torpedo bombers")&&has("Assault Karrier"))requires(false,"Assault Karrier · assault boats only.");
  if(has("Special torpedoes")){
   requires(Reference.arms(e).some(row=>/torpedo/i.test(row[0])),"Special torpedoes · torpedo tubes required.");
   if(e.form.race==="OR")requires(has("Looted Torpedoes")||has("Deathskullz"),"Orks · Looted Torpedoes required.");
@@ -673,6 +687,13 @@ function validate(r) {
    max("Carriers",count("Dethroner Hecate Devastation"),Math.floor((B+H+C)/2));
   }else{
    flagship(all.filter(e=>e.form.id!=="Fortress"&&!q(e,"Daemonship")),cmds[0]);
+   const crews=all.filter(e=>cap(e.form)&&!q(e,"Daemonship")&&(e.form.mode==="csm"||q(e,"Chaos Space Marines")||a==="legion"&&native(e)));
+   const legionOf=e=>e.form.id==="Terminus"?"Death Guard":selected(e,"Legion")?.name;
+   const chosen=crews.map(legionOf);
+   if(chosen.includes("World Eaters"))check(!chosen.includes("Emperor’s Children"),"World Eaters / Emperor’s Children · rivalry (p. 191).");
+   if(chosen.includes("Death Guard"))check(!chosen.includes("Thousand Sons"),"Death Guard / Thousand Sons · rivalry (p. 191).");
+   const leader=crews.find(commander);
+   if(leader&&legionOf(leader))check(crews.every(e=>q(e,"Chaos Lord")||!legionOf(e)||legionOf(e)===legionOf(leader)),"CSM · Warmaster’s Legion unless led by a Chaos Lord (p. 191).");
    if(count("Devastation"))check(!cmds.some(e=>q(e,"Khorne"))&&!all.some(e=>e.form.id==="Devastation"&&q(e,"Khorne")),"Khorne · no Devastation with this mark or under a Khorne Warmaster (p. 190).");
    max("Chaos Lords",times("Chaos Lord"),3);
    max("Daemonships",times("Daemonship"),part(1500));
@@ -777,7 +798,7 @@ function validate(r) {
   groups.get(key).push(e);
  }
  for(const group of groups.values()){
-  if(group.some(e=>e.form.mode==="blood"))check(group.some(e=>q(e,"Blood Axes"))&&group.filter(e=>e.form.mode==="blood").length<=3,"Blood Axes · 0–3 Imperial Navy / Chaos escorts per squadron.");
+  if(group.some(e=>e.form.mode==="blood"))check(group.filter(e=>e.form.mode==="blood").length<=3,"Blood Axes · 0–3 Imperial Navy / Chaos escorts per squadron.");
   const sq=q(group[0],"Squadron"),count=group.length;
   const [lo,hi]=ork.includes(a)?[3,10]:a==="vanguard"?[6,12]:a==="hive"?[1,12]:a==="pirates"?[3,6]:[2,6];
   if(count===1&&group[0].form.id==="Messenger")continue;

@@ -306,6 +306,7 @@
     });
     const rows = opts.map((opt, i) => {
       if (opt.hidden) return "";
+      if(!e.counts[i]&&e.form.fleet==="black"&&e.form.id!=="Terminus"&&!Fleet.q(e,"Chaos Space Marines")&&(opt.group==="Legion"||opt.name==="Thunderhawks"||opt.name==="Terminator Boarding Party"))return "";
       if(!e.counts[i]&&opt.retinue&&!Fleet.q(e,"Hereticus Inquisitor")&&!Fleet.q(e,"Hereticus Lord Inquisitor"))return "";
       if(!e.counts[i]&&opt.name==="Radical"&&e.form.id!=="Blackship"&&!Fleet.commander(e)?.name.includes("Inquisitor"))return "";
       if(!e.counts[i]&&opt.group==="Re-rolls"&&(!Fleet.commander(e)||Fleet.commander(e).name.includes("Hereticus")))return "";

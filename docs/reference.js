@@ -28,6 +28,7 @@ const Reference=(()=>{
   if(has("Additional shield")||has("Extra Power Field")||has("+1 Shield"))row[3]=String(Number(row[3])+1);
   if(has("Extra turrets")||has("Extra Turrets")||has("+1 Turret"))row[5]=String(Number(row[5])+1);
   if(has("Furious prow"))row[4]="6+ front / 5+";
+  if(has("Reduced launch bays")||has("Soopa Boostas"))row[1]=(parseInt(row[1])+5)+"cm";
   if(has("Maniac Turrets"))row[5]="D3";
   if(has("Extra Turrets")&&e.form.type!=="E")row[5]=String(Number(row[5])+1);
   if(e.form.id==="Conveyor"){row[3]=String(+row[3]+has("Repair Tender"));row[1]=(15+5*has("Fuel Tanker"))+"cm";}
@@ -59,6 +60,11 @@ const Reference=(()=>{
   }
   rows=rows.flatMap(row=>{
     const name=row[0];
+    if(has("30cm batteries")&&/Weapons Battery/i.test(name)){row[1]="30cm";row[2]="10";}
+    if(has("Lance gun decks")&&/Weapons Battery/i.test(name))return [[name,"45cm","4",row[3]],[name.split(" ")[0]+" Lance Battery","45cm","2",row[3]]];
+    if(has("Dorsal lance")&&id!=="Slayer"&&/Prow Torpedo/i.test(name))return [];
+    if(has("Thunderhawks")&&/launch bay/i.test(name)){row[1]="Thunderhawks: 20cm";row[2]=Math.ceil(parseInt(row[2])/2)+" squadrons";}
+    if(has("Orbital mines")&&/launch bay/i.test(name))row[1]="Orbital Mines";
     if(has("Nova Cannon")&&/Prow Torpedo/i.test(name))return [WEAPONS[109][0]];
     if(has("Vengeance prow")&&/Torpedo/i.test(name))return [];
     if(has("Furious prow")&&/Torpedo/i.test(name))row[2]="9";
@@ -74,6 +80,16 @@ const Reference=(()=>{
     if(has("Reduced launch bays")&&/Launch Bay/i.test(name))row[2]="2 squadrons";
     return [row];
   });
+  if(id==="Conveyor"){
+   const logistics=has("Repair Tender")+has("Fuel Tanker")+has("Heavy Transport");
+   if(logistics)for(const row of rows){
+    if(row[0].includes("Dorsal")){row[0]="Dorsal xenolance";row[1]="30cm";row[2]="1";continue;}
+    row[1]=(30+15*has("Logistics · range"))+"cm";
+    if(row[0].includes("Prow"))row[2]=String(+row[2]+logistics+4*has("Logistics · prow firepower"));
+    else if(has("Logistics · broadside lances")){row[0]=row[0].split(" ")[0]+" Lance Battery";row[2]="3";}
+    else row[2]=String(+row[2]+logistics);
+   }
+  }
   if(has("Dorsal bombardment cannon"))rows.push(["Dorsal Bombardment Cannon","30cm","3","L/F/R"]);
   if(has("Dorsal lance"))rows.push(["Dorsal Lance",id==="Slayer"?"60cm":"30cm","1","L/F/R"]);
   return rows;
@@ -103,6 +119,7 @@ const Reference=(()=>{
    if(f.id==="Apostate")hints.push("0–3 in the 13th Black Crusade.");
   }
   if(f.mode==="ally")hints.push("0–1 Corsair cruiser. Counts towards the cruiser limit, grants no support.");
+  if(f.id==="Terminus")hints.push("Death Guard · p. 191.");
   if(f.mode==="borrow")hints.push("Obscurus only · shares Imperial Navy reserve slots. No class variants.");
   if(f.mode==="venerable")hints.push("0–1 · ≥ 1,000 pts. Counts as a Battle Barge, keeps original hull type for reserves.");
   if(f.mode==="det")hints.push("0–1 Rogue Trader reserve cruiser (p. 185).");

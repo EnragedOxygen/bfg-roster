@@ -140,3 +140,29 @@ test("all fleets · every purchasable profile, option, round trip and report",()
  }
  console.log({ships,options});
 });
+test("BBGM 29, 110, 111, 143 · replacement combinations and prices",()=>{
+ const ram=build("gothic",[["Lunar",null,{"Nova Cannon":1,"Power Ram":1}]]);
+ assert.match(warnings(ram),/Power Ram/);
+ const nova=build("gothic",[["Lunar",null,{"Nova Cannon":1,"Special torpedoes":1}]]);
+ assert.match(warnings(nova),/torpedo tubes required/);
+ assert.equal(Reference.arms(nova.entries[0])[0][0],"Prow Nova Cannon");
+ const mech=build("mechanicus",[["mEndeavour",null,{"Dorsal lance":1}]]);
+ assert.ok(!Reference.arms(mech.entries[0]).some(row=>row[0].includes("Torpedoes")));
+});
+test("BBGM 190–191 · rival legions and CSM restrictions",()=>{
+ const rivals=build("legion",[["Slaughter",null,{"World Eaters":1,"CSM Warmaster":1,"Khorne":1}],["Slaughter",null,{"Emperor’s Children":1,"Slaanesh":1}]]);
+ assert.match(warnings(rivals),/rivalry/);
+ const wrong=build("legion",[["Murder",null,{"Death Guard":1,"CSM Warmaster":1,"Khorne":1}]]);
+ assert.match(warnings(wrong),/Nurgle/);
+ const chosen=build("legion",[["Murder",null,{"Death Guard":1,"CSM Warmaster":1,"Nurgle":1}]]);
+ assert.equal(warnings(chosen),"");
+ assert.equal(Reference.stats(chosen.entries[0])[0],"Cruiser/9");
+});
+test("BBGM 185, 308, 310 · hired ships do not unlock more reserve slots",()=>{
+ const rt=build("gothic",["Lunar","Lunar","Lunar","Exploration","Armageddon"]);
+ assert.equal(quota(rt).spent,6);assert.equal(quota(rt).support,3);
+ const merc=build("gothic",[["Bastion","demi"],"Lunar"]);
+ assert.match(warnings(merc),/50%/);assert.equal(quota(merc).support,1);
+ const kroot=build("commerce",[["Kroot","merc",{"+2 HP":2,"+15cm range":1}]]);
+ assert.equal(kroot.total,210);assert.equal(Reference.stats(kroot.entries[0])[0],"Special/14");
+});
