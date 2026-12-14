@@ -1,0 +1,5 @@
+*.pdf
+*.cat
+*.gst
+node_modules/
+__pycache__/

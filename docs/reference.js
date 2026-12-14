@@ -1,0 +1,135 @@
+"use strict";
+const Reference=(()=>{
+ const {q,quotas}=Fleet;
+ const names=()=>({B:tr("Линкоры","Battleships"),C:tr("Крейсеры","Cruisers"),E:tr("Эскорты","Escorts")});
+ function summary(r){
+  return quotas(r).map(v=>names()[v.code]+" · "+tr("штатных","native")+" "+v.support+" · "+tr("резерв","reserves")+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.mixed?" / SM "+Math.floor(Math.max(v.support-v.spent,0)/2):""));
+ }
+ function quota(r){
+  const rows=quotas(r);
+  if(!rows.length)return "";
+  return '<details class="quotabox" open><summary>'+tr("Резервы","Reserves")+' <span>BBGM · 45</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+tr("В строю¹","Native¹")+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
+    rows.map(v=>'<tr'+(v.spent>v.support?' class="overquota"':'')+'><td>'+names()[v.code]+'</td><td>'+v.support+'</td><td>'+v.n+'</td><td>'+v.free+(v.mixed?' · SM '+Math.floor(Math.max(0,v.support-v.spent)/2):'')+'</td></tr>').join("")+
+    '</tbody></table><p>¹ '+tr("Только штатные корабли. На каждый резервный нужно три того же класса. Лимиты флота проверяются отдельно.","Only native ships count. Each reserve needs three of its class. Fleet limits apply separately.")+
+    (r.army==="calixis"?tr(" Для Space Marines в Calixis нужно два. Квота общая."," Calixis Space Marines use two instead, from the same pool."):"")+'</p></details>';
+ }
+ function headers(e){return ["Type / Hits","Speed","Turns","Shields","Armour",e.form.race==="TY"?"Spores":"Turrets"];}
+ function key(e){
+  const h=e.form;
+  if(h.id==="Merchant"&&!q(e,"Ion cannons")||h.id==="Explorer"&&q(e,"Bor’kan configuration")||h.id==="Hero"&&q(e,"Tolku configuration")||["Emissary","Protector"].includes(h.id)&&!q(e,"Assault"))return h.page+"b";
+  return h.page;
+ }
+ function stats(e){
+  const row=PROFILES[key(e)]?.slice();if(!row)return;
+  const has=k=>q(e,k);
+  if(has("Nurgle"))row[0]=row[0].replace(/\d+$/,v=>String(+v+1));
+  if(has("6 hits"))row[0]="Cruiser/6";
+  if(e.form.id==="Kroot")row[0]="Special/"+(10+2*(has("+2 HP")-has("−2 HP")));
+  if(has("Additional shield")||has("Extra Power Field")||has("+1 Shield"))row[3]=String(Number(row[3])+1);
+  if(has("Extra turrets")||has("Extra Turrets")||has("+1 Turret"))row[5]=String(Number(row[5])+1);
+  if(has("Furious prow"))row[4]="6+ front / 5+";
+  if(has("Maniac Turrets"))row[5]="D3";
+  if(has("Extra Turrets")&&e.form.type!=="E")row[5]=String(Number(row[5])+1);
+  if(e.form.id==="Conveyor"){row[3]=String(+row[3]+has("Repair Tender"));row[1]=(15+5*has("Fuel Tanker"))+"cm";}
+  return row;
+ }
+ function arms(e){
+  const {id}=e.form,has=k=>q(e,k);
+  let rows=(WEAPONS[key(e)]||[]).map(r=>r.slice());
+  function select(names,start=0,prefix=""){
+   return names.flatMap((name,i)=>has(name)&&rows[start+i]?[[prefix+rows[start+i][0]+(has(name)>1?" ×"+has(name):""),...rows[start+i].slice(1)]]:[]);
+  }
+  if(id==="Hive")return [...select(["Prow pyro-acid","Tentacles & claws","Prow bio-plasma","Prow torpedoes"],0,"Prow · "),...select(["Thorax pyro-acid","Thorax bio-plasma","Thorax launch bay"],4,"Thorax · "),...select(["Side pyro-acid","Side bio-plasma","Side launch bay"],7,"Side · ")];
+  if(id==="Tyranid")return [...select(["Prow tentacles","Prow claws","Prow torpedoes"],1,"Prow · "),...select(["Thorax tentacles","Thorax claws","Thorax torpedoes"],4,"Thorax · "),...select(["Side pyro-acid","Side bio-plasma"],7,"Side · ")];
+  if(id==="Scout"||id==="Drone")return select(["Pyro-acid","Feeder tentacles","Bio-plasma discharge"]);
+  if(id==="Kraken")return select(["Pyro-acid","Feeder tentacles","Massive claws","Torpedoes"]);
+  if(["Wraithship","Dragonship","Shadowhunter"].includes(id))return select([id==="Shadowhunter"?"Phantom lance":"Pulsar lance","Weapons battery","Torpedoes","Launch bays"]);
+  if(["Torture","Corsair","Succubus"].includes(id))return [rows[0],...select(["Torpedoes","Phantom lance",...(id==="Torture"?["Impaler","Launch bays"]:["Weapons battery","Impaler"])],1)];
+  if(id==="Basha")return [...rows.slice(0,2),...select(["Gunz","Heavy gunz","Torpedo launcha"],2)];
+  if(id==="Hammer")rows.splice(has("Prow torpedoes")?1:2,1);
+  if(id==="Kroot"){rows[0][2]=String(12+2*(has("+2 HP")-has("−2 HP")));if(has("+15cm range"))rows[0][1]="45cm";}
+  if(e.form.mode==="venerable"){
+   if(has("Refit · S6 torpedoes")){
+    rows=rows.filter(row=>!row[0].startsWith("Prow"));
+    rows.unshift(["Prow Torpedoes","Speed: 30cm","6","Front"]);
+   }
+   for(const row of rows)if(/launch bay/i.test(row[0])){
+    row[1]="Thunderhawks: 20cm";row[2]=Math.ceil(parseInt(row[2])/2)+" squadrons";
+   }
+  }
+  rows=rows.flatMap(row=>{
+    const name=row[0];
+    if(has("Nova Cannon")&&/Prow Torpedo/i.test(name))return [WEAPONS[109][0]];
+    if(has("Vengeance prow")&&/Torpedo/i.test(name))return [];
+    if(has("Furious prow")&&/Torpedo/i.test(name))row[2]="9";
+    if(has("Torpedo launcha")&&/Prow Heavy/i.test(name))return [["Torpedo launcha","Speed: 30cm","D6+2","Front"]];
+    if(has("Prow torpedoes")&&(/Prow Lance/i.test(name)||id!=="Hammer"&&/Prow Launch/i.test(name)))return [["Prow Torpedoes","Speed: 30cm",id==="Despoiler"?"8":"6","Front"]];
+    if(has("Bombardment cannon")&&/Prow Launch/i.test(name))return [["Prow Bombardment Cannon","30cm","3","Front"]];
+    if(has("Lance")&&/Prow Bombardment/i.test(name))return [["Prow Lance","30cm","1","L/F/R"]];
+    if(has("Prow bombardment cannon")&&/Prow (Torpedo|Lance)/i.test(name))return [["Prow Bombardment Cannon","30cm","3","L/F/R"]];
+    if(has("45cm weapon batteries")&&/Weapons? Battery/i.test(name))row[1]="45cm";
+    if(has("45cm dorsal lances")&&/Dorsal Lance/i.test(name))row[1]="45cm";
+    if(has("45cm psychic cannon")&&/Psychic/i.test(name))row[1]="45cm";
+    if(has("Support · Railguns")&&/Hook/.test(name))return [[name.split(" ")[0]+" Railgun Battery","45cm","2",name.startsWith("Port")?"Front/Left":"Front/Right"]];
+    if(has("Reduced launch bays")&&/Launch Bay/i.test(name))row[2]="2 squadrons";
+    return [row];
+  });
+  if(has("Dorsal bombardment cannon"))rows.push(["Dorsal Bombardment Cannon","30cm","3","L/F/R"]);
+  if(has("Dorsal lance"))rows.push(["Dorsal Lance",id==="Slayer"?"60cm":"30cm","1","L/F/R"]);
+  return rows;
+ }
+ function restrictions(f,r,esc){
+  const code="GHCL".includes(f.type)?"C":f.type;
+  const hints=[],a=r.army;
+  const extra={
+   Furious:"Reserve Grand Cruiser · Bastion, Obscurus or 13th Black Crusade.",
+   Governor:"Reserve Grand Cruiser · Bastion or Obscurus only.",
+   Goliath:"Reserve Grand Cruiser · Bastion or Obscurus only.",
+   Invincible:a==="calixis"?"Calixis · 0–1.":"Battleship · 1 per 3 cruisers or battlecruisers. No reserve slot.",
+   Serpent:a==="calixis"?"Calixis · 0–2.":"Reserve Battlecruiser · 0–1.",
+   Vanguard:"1 per 1,500 pts or part thereof. No reserve slot.",
+   Dethroner:a==="black"?"Battleship · 1 per 3 cruisers or heavy cruisers. No reserve slot.":"Warhost Nemesis · 0–1, reduced launch bays.",
+   Desecrator:"Battleship · 1 per 3 cruisers or heavy cruisers. No reserve slot.",
+   Punisher:f.mode==="marshal"?"Arbites Marshal · 0–3.":"1 per 1,000 pts or part thereof.",
+   Avenger:["bastion","obscurus"].includes(a)?"Second Avenger needs no extra support (p. 104).":"",
+   Ark:"≥ 1,000 pts · Archmagos Veneratus must command this ship.",
+   Seditio:"Unique · Ultramarines only.",
+   Terminus:"Mark of Nurgle included · flagship unless Planet Killer present."
+  };
+  if(extra[f.id])hints.push(extra[f.id]);
+  if(f.mode==="reserve"&&a==="black"){
+   if(f.id==="Pagan")hints.push("1 per 1,500 pts or part thereof.");
+   if(["Heretic","Schismatic","Unbeliever"].includes(f.id))hints.push("1 per full 1,500 pts.");
+   if(f.id==="Apostate")hints.push("0–3 in the 13th Black Crusade.");
+  }
+  if(f.mode==="ally")hints.push("0–1 Corsair cruiser. Counts towards the cruiser limit, grants no support.");
+  if(f.mode==="borrow")hints.push("Obscurus only · shares Imperial Navy reserve slots. No class variants.");
+  if(f.mode==="venerable")hints.push("0–1 · ≥ 1,000 pts. Counts as a Battle Barge, keeps original hull type for reserves.");
+  if(f.mode==="det")hints.push("0–1 Rogue Trader reserve cruiser (p. 185).");
+  if(f.mode==="marine"&&a==="mechanicus")hints.push("1 Strike Cruiser per 3 Mechanicus capital ships. 1 Battle Barge per 3 Strike Cruisers. See p. 133.");
+  if(f.mode==="demi")hints.push("Bastions ≤ 50% of fleet cost. No support for battleships or grand cruisers.");
+  if(Fleet.isReserve(f)){
+   const row=quotas(r).find(v=>v.code===code);
+   if(row&&!(a==="mechanicus"&&f.mode==="marine"))hints.push(names()[code]+" · "+tr("штатных кораблей в расчёте","native hulls committed")+" "+row.spent+" / "+row.support);
+   if(["craft","corsairs"].includes(a)&&f.mode==="reserve")hints.push("Eldar Hero required.");
+  }
+  return hints.length?'<span class="purchase-note">'+hints.map(esc).join("<br>")+"</span>":"";
+ }
+ function source(f,esc){
+  return '<a href="'+esc(f.sourceUrl)+'" target="_blank" rel="noopener">'+esc(f.note)+' ↗</a>';
+ }
+ function detail(e,esc){
+  const row=stats(e);if(!row)return "";
+  const weapons=arms(e);
+  return '<div class="statline" lang="en" translate="no">'+headers(e).map((field,i)=>'<span>'+field+' <b>'+esc(row[i])+'</b></span>').join("")+'</div>'+
+    (weapons.length?'<details class="armament" lang="en" translate="no"><summary>Armament · '+weapons.length+'</summary><table><thead><tr><th>System</th><th>Range</th><th>Str.</th><th>Arc</th></tr></thead><tbody>'+weapons.map(w=>'<tr>'+w.map(cell=>'<td>'+esc(cell)+'</td>').join("")+'</tr>').join("")+'</tbody></table></details>':"");
+ }
+ function render(node,r,esc){
+  const info=ARMY_INDEX[r.army];
+  node.innerHTML='<div class="memo"><a href="'+esc(info.url)+'" target="_blank" rel="noopener">'+esc(info.title)+" · "+esc(info.date)+' ↗</a>'+
+   '<p>'+tr("Пороговые значения зависят от набранных очков. Для эскортов можно указать общий номер эскадры. 0 означает автоматическую проверку размера.","Thresholds use points spent. Give escorts a shared squadron number, or leave 0 for automatic size checks.")+'</p>'+
+   r.groups.map(group=>{const e=group[0];return '<section><strong>'+esc(Roster.groupName(group))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")+
+   '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';
+ }
+ return {summary,quota,stats,arms,headers,detail,source,render,restrictions};
+})();
