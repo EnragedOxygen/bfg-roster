@@ -3,8 +3,8 @@ I18n.select("en");
 const assert=require("node:assert/strict");
 const test=require("node:test");
 const find=(a,id,m)=>Fleet.fleets[a].find(f=>f.id===id&&(!m||m===f.mode));
-function build(a,items){
- const raw=Roster.create(a,"Battlefleet · тест",10000);
+function build(a,items,budget=750){
+ const raw=Roster.create(a,"Battlefleet · тест",budget);
  for(const spec of items){
   const [id,mode,opts={}]=typeof spec==="string"?[spec]:spec;
   const f=find(a,id,mode);assert.ok(f,[a,id,mode].join("/"));
@@ -21,12 +21,12 @@ const quota=(r,code="C")=>Fleet.quotas(r).find(v=>v.code===code);
 test("BBGM 45 · native cruisers unlock one shared slot",()=>{
  const native=[["Lunar","native",{"Fleet Admiral (Ld 8)":1}],"Dictator","Gothic"];
  for(const id of ["Vengeance","Armageddon"]){
-  const r=build("gothic",[...native,id]);
+  const r=build("gothic",[...native,id],1000);
   assert.equal(r.total,id==="Vengeance"?860:875);
   assert.equal(warnings(r),"");
   assert.equal(quota(r).free,0);
  }
- const illegal=build("gothic",[...native,"Vengeance","Armageddon"]);
+ const illegal=build("gothic",[...native,"Vengeance","Armageddon"],1250);
  assert.match(warnings(illegal),/p\. 45/);
  assert.match(warnings(illegal),/Grand Cruisers/);
  assert.equal(quota(illegal).support,3);
@@ -50,7 +50,7 @@ test("BBGM 122–129 · specific fleets, not a universal pool",()=>{
  }
  assert.equal(find("black","Furious").mode,"reserve");
  for(const a of ["gothic","bastion","obscurus","calixis"])assert.equal(find(a,"Invincible").mode,"native");
- const g=build("gothic",["Lunar","Lunar","Lunar","Invincible"]);
+ const g=build("gothic",["Lunar","Lunar","Lunar","Invincible"],1000);
  assert.equal(quota(g,"B").n,0);
  assert.doesNotMatch(warnings(g),/Battleships|p\. 45/);
  assert.equal(find("crusade","Vanguard").mode,"native");
@@ -73,7 +73,7 @@ test("BBGM 133, 134, 154, 161, 162 · Mechanicus and Space Marine rules",()=>{
  assert.match(warnings(build("mechanicus",["mLunar","mLunar","mLunar","Mars","Strike"])),/Navy capital ships/);
  assert.match(warnings(build("mechanicus",["Ark"])),/Veneratus/);
  assert.ok(!find("gothic","Ark"));
- const v=build("dominion",[["Mars","venerable"],"Strike","Strike",["Mars","reserve"]]);
+ const v=build("dominion",[["Mars","venerable"],"Strike","Strike",["Mars","reserve"]],999);
  assert.equal(v.total,865);
  assert.equal(quota(v).support,3);assert.equal(quota(v).spent,3);
  assert.match(warnings(v),/Venerable/);
@@ -83,8 +83,7 @@ test("BBGM 216–228 · Chaos auxiliary hulls and caps",()=>{
  for(const id of ["Hecate","Hellfire","Pagan","Heretic","Schismatic","Unbeliever","Apostate"]){
   assert.equal(find("black",id).mode,"reserve");assert.ok(!find("legion",id));
  }
- assert.match(warnings(build("black",["Heretic","Pagan"])),/Heretic/);
- assert.doesNotMatch(warnings(build("black",["Pagan"])),/Pagan/);
+ assert.doesNotMatch(warnings(build("black",["Heretic","Pagan"])),/Heretic|Pagan/);
  assert.match(warnings(build("black",Array(4).fill("Apostate"))),/Apostate/);
  assert.match(warnings(build("black",[["Devastation","native",{"Warmaster (Ld 8)":1,Khorne:1}]])),/Khorne/);
  assert.equal(build("legion",[["Carnage",null,{Daemonship:1}]]).total,200);
@@ -92,12 +91,12 @@ test("BBGM 216–228 · Chaos auxiliary hulls and caps",()=>{
 test("BBGM 244, 251 · Eldar Hero must lead mixed fleet",()=>{
  const mixed=["Shadow","Shadow","Shadow","Wraithship"];
  assert.match(warnings(build("corsairs",mixed)),/Hero required/);
- const r=build("corsairs",[["Shadow",null,{"Eldar Hero":1,"+1 re-roll":1}],"Shadow","Shadow",["Wraithship",null,{"Weapons battery":1,Torpedoes:1}]]);
+ const r=build("corsairs",[["Shadow",null,{"Eldar Hero":1,"+1 re-roll":1}],"Shadow","Shadow",["Wraithship",null,{"Weapons battery":1,Torpedoes:1}]],1000);
  assert.equal(warnings(r),"");assert.equal(r.total,990);
 });
 test("skirmish points, command thresholds, options and escorts",()=>{
  assert.equal(warnings(build("gothic",["Lunar","Lunar","Tyrant","Tyrant"])),"");
- assert.match(warnings(build("gothic",["Lunar","Lunar","Dictator","Dictator"])),/Commander/);
+ assert.match(warnings(build("gothic",["Lunar","Lunar","Tyrant","Tyrant"],751)),/Commander/);
  assert.match(warnings(build("gothic",["Cobra"])),/Squadron/);
  assert.equal(warnings(build("gothic",["Cobra","Sword"])),"");
  assert.equal(build("gothic",[["Lunar",null,{"Nova Cannon":1,"Power Ram":1}]]).total,205);
@@ -105,7 +104,7 @@ test("skirmish points, command thresholds, options and escorts",()=>{
  assert.equal(build("hive",[["Kraken",null,{Torpedoes:1}]]).total,40);
  assert.match(warnings(build("hive",["Hive"])),/Prow/);
  assert.match(warnings(build("protection",["Orca"])),/hooks/);
- assert.equal(warnings(build("harvest",["Scythe","Reaper","Cairn"])),"");
+ assert.equal(warnings(build("harvest",["Scythe","Reaper","Cairn"],1250)),"");
 });
 test("all fleets · every purchasable profile, option, round trip and report",()=>{
  assert.equal(ARMIES.size,25);
@@ -161,7 +160,7 @@ test("BBGM 190–191 · rival legions and CSM restrictions",()=>{
 test("BBGM 185, 308, 310 · hired ships do not unlock more reserve slots",()=>{
  const rt=build("gothic",["Lunar","Lunar","Lunar","Exploration","Armageddon"]);
  assert.equal(quota(rt).spent,6);assert.equal(quota(rt).support,3);
- const merc=build("gothic",[["Bastion","demi"],"Lunar"]);
+ const merc=build("gothic",[["Bastion","demi"],"Lunar"],450);
  assert.match(warnings(merc),/50%/);assert.equal(quota(merc).support,1);
  const kroot=build("commerce",[["Kroot","merc",{"+2 HP":2,"+15cm range":1}]]);
  assert.equal(kroot.total,210);assert.equal(Reference.stats(kroot.entries[0])[0],"Special/14");
@@ -208,7 +207,7 @@ test("BBGM 117, 184 · only designated Widowmakers, Fast Clipper",()=>{
 });
 test("BBGM 165, 168, 179, 185 · combined squadrons and leadership",()=>{
  const detach=[ship("Lunar",{"Fleet Admiral (Ld 8)":1}),"Lunar","Lunar",ship("Exploration",{"Combined Squadron":2}),...numbered(2,"Recommissioned",2)];
- const ok=build("gothic",detach);
+ const ok=build("gothic",detach,1000);
  assert.equal(warnings(ok),"");assert.match(Roster.composition(ok.entries.at(-1),ok),/Combined Squadron 2/);
  assert.match(ok.reminders.join(" "),/Veteran Rogue Trader/);
  assert.match(warnings(build("gothic",[...detach,ship("Sword",{Squadron:2})])),/RT detachment/);
@@ -230,8 +229,8 @@ test("BBGM 169 · Melta purchase checks Prioress and current torpedo profile",()
 test("BBGM 178, 185–186 · RT sources, one squad per cruiser, shared skill",()=>{
  const base=["Exploration","Transport","Transport"];
  const human=[ship("Exploration",{"Veteran Rogue Trader":1}),...squad(5,"Exploration"),"Transport","Transport"];
- assert.match(warnings(build("traders",[...human,"Gothic","Carnage"])),/one common human/);
- assert.equal(warnings(build("traders",[...human,"Gothic","Lunar"])),"");
+ assert.match(warnings(build("traders",[...human,"Gothic","Carnage"],1600)),/one common human/);
+ assert.equal(warnings(build("traders",[...human,"Gothic","Lunar"],1600)),"");
  const pair=numbered(2,"Recommissioned",1),two=[...pair,...numbered(2,"Recommissioned",2)];
  assert.match(warnings(build("gothic",["Lunar","Lunar","Lunar","Exploration",...two])),/one escort squadron per detachment/);
  assert.match(warnings(build("traders",[...base,...two])),/RT escort squadrons/);
@@ -256,9 +255,9 @@ test("BBGM 183, 188 · Pirate Squadron numbers, final profiles and mixed races",
 test("BBGM 188 · Pirate Captains occupy highest eligible costs, ties allowed",()=>{
  const base=[ship("Tyrant",{"Pirate Captain":1,"Main Pirate Captain":1}),...squad(13,"Sword")];
  const captain=id=>ship(id,{"Pirate Captain":1});
- assert.match(warnings(build("pirates",[...base,"Lunar",captain("Dauntless")])),/most expensive/);
- assert.equal(warnings(build("pirates",[...base,captain("Lunar"),"Dauntless"])),"");
- assert.equal(warnings(build("pirates",[...base,captain("Lunar"),"Lunar"])),"");
+ assert.match(warnings(build("pirates",[...base,"Lunar",captain("Dauntless")],1250)),/most expensive/);
+ assert.equal(warnings(build("pirates",[...base,captain("Lunar"),"Dauntless"],1250)),"");
+ assert.equal(warnings(build("pirates",[...base,captain("Lunar"),"Lunar"],1250)),"");
 });
 test("BBGM 190–191, 217, 223, 228 · Legion inheritance and carriers",()=>{
  const lead=ship("Carnage",{"CSM Warmaster":1,"Death Guard":1,Nurgle:1,"Terminator Boarding Party":1});
@@ -290,8 +289,8 @@ test("BBGM 266–287 · Hulk prices and exclusions, Tiddlas, Evil Sunz",()=>{
  }
  assert.match(warnings(build("clanz",[h({"Soopa Boostas":1})])),/Soopa Boostas/);
  const first=[ship("Brute",{Squadron:1,Warlord:1}),...numbered(2,"Brute",1)];
- assert.match(warnings(build("clanz",[...first,...numbered(3,"Brute",1)])),/Tiddla/);
- const ok=build("clanz",[...first,...numbered(3,"Brute",2)]);
+ assert.match(warnings(build("clanz",[...first,...numbered(3,"Brute",1)],500)),/Tiddla/);
+ const ok=build("clanz",[...first,...numbered(3,"Brute",2)],500);
  assert.equal(warnings(ok),"");assert.match(ok.reminders[0],/Young Gunz.*Mob Rule/);
  const group=[ship("Kill",{Warlord:1,"Evil Sunz":1}),...squad(3,"Brute")];
  const speed=build("clanz",[...group,...squad(3,"Brute",{Skwadron:2})]);
@@ -335,4 +334,129 @@ test("New options survive JSON, compact links and print export",()=>{
    assert.match(report(v,rr),/Carrier #8|Combined Squadron 5|Fast Clipper/);
   }
  }
+});
+
+test("Agreed points limit controls thresholds even when the roster is under or over budget",()=>{
+ const small=["Lunar"];
+ assert.equal(warnings(build("gothic",small,750)),"");
+ assert.match(warnings(build("gothic",small,751)),/Commander required/);
+ const over=build("gothic",["Lunar","Lunar","Dictator","Dictator"],750);
+ assert.match(warnings(over),/exceeds/);
+ assert.doesNotMatch(warnings(over),/Commander/);
+ assert.doesNotMatch(warnings(build("mechanicus",["mGothic"],999)),/Commander/);
+ assert.match(warnings(build("mechanicus",["mGothic"],1000)),/Commander/);
+ assert.match(warnings(build("clanz",[ship("Kill",{Warlord:1}),...squad(3,"Brute")],501)),/Commander required · 1 \/ 2/);
+ assert.doesNotMatch(warnings(build("commerce",["Merchant"],750)),/Explorer/);
+ assert.match(warnings(build("commerce",["Merchant"],751)),/Explorer/);
+ assert.doesNotMatch(warnings(build("gothic",[ship("Bastion",{},"demi")],460)),/50%/);
+ assert.match(warnings(build("gothic",[ship("Bastion",{},"demi")],459)),/50%/);
+});
+
+test("Calixis uses shared slots, excluded fleets cannot hire Bastion, Mechanicus checks Navy sources",()=>{
+ const mixed=[ship("Lunar",{"Fleet Admiral (Ld 8)":1}),"Lunar","Lunar","Lunar","Strike","Dominator"];
+ const short=build("calixis",mixed,1500);
+ assert.equal(quota(short).spent,5);
+ assert.match(warnings(short),/native hulls required 5, available 4/);
+ assert.equal(warnings(build("calixis",[...mixed,"Lunar"],1500)),"");
+ for(const a of ["knights","nemesis","dark"])assert.ok(!find(a,"Bastion"),a);
+ assert.ok(find("gothic","Bastion","demi"));
+ const native=["mGothic","mGothic","mGothic"];
+ const rejected=build("mechanicus",[...native,"Dominator","Falchion","Falchion"],999);
+ assert.equal(rejected.total,905);
+ assert.match(warnings(rejected),/Imperial Navy list/);
+ assert.equal(warnings(build("mechanicus",[...native,"Dominator","Sword","Sword"],999)),"");
+ assert.equal(warnings(build("mechanicus",[...native,"Mars","Falchion","Falchion"],999)),"");
+ assert.equal(warnings(build("mechanicus",[...native,"Strike","Hunter","Hunter"],999)),"");
+});
+
+test("Grey Knights lance is +20 and Ordo Xenos has a fleet-wide Blackship cap",()=>{
+ const gk=build("knights",[ship("gStrike",{Lance:1}),"gStrike","Slayer"],750);
+ assert.equal(gk.total,525);assert.equal(warnings(gk),"");
+ const lead=id=>ship(id,{"Inquisitor (Ld 9)":1});
+ const zero=[lead("Dictator")],one=[lead("Blackship")],two=[...one,"Blackship"];
+ for(const budget of [500,999,1000]){
+  assert.equal(warnings(build("xenos",zero,budget)),"");
+  assert.equal(warnings(build("xenos",one,budget)),"");
+  assert.match(warnings(build("xenos",two,budget)),/Blackships · 2 \/ 1/);
+ }
+ for(const budget of [1001,1999,2000,5000]){
+  assert.match(warnings(build("xenos",zero,budget)),/Blackship required/);
+  assert.equal(warnings(build("xenos",one,budget)),"");
+  assert.equal(warnings(build("xenos",two,budget)),"");
+  assert.match(warnings(build("xenos",[...two,"Blackship"],budget)),/Blackships · 3 \/ 2/);
+  const radical=ship("Blackship",{"Inquisitor (Ld 9)":1,Radical:1});
+  assert.equal(warnings(build("xenos",[radical],budget)),"");
+  assert.match(warnings(build("xenos",[radical,"Blackship"],budget)),/Blackships · 2 \/ 1/);
+  const combined=[ship("Blackship",{"Inquisitor (Ld 9)":1,"Combined Squadron":1}),...numbered(2,"Cobra",1)];
+  assert.equal(warnings(build("xenos",combined,budget)),"");
+  assert.match(warnings(build("xenos",[...combined,"Blackship"],budget)),/Blackships · 2 \/ 1/);
+ }
+ assert.equal(warnings(build("gothic",[ship("Lunar",{"Fleet Admiral (Ld 8)":1})],1500)),"");
+});
+
+test("A single Cargo Vessel supplies transport capacity without forming an escort squadron",()=>{
+ const cargo=build("traders",["Exploration","Cargo"]);
+ assert.equal(cargo.total,205);assert.equal(warnings(cargo),"");assert.equal(cargo.squadrons.rtCount,0);
+ assert.match(warnings(build("traders",["Exploration"])),/Transport capacity/);
+ assert.match(warnings(build("traders",["Exploration",ship("Cargo",{Squadron:1})])),/Squadron 1/);
+ assert.equal(warnings(build("traders",["Exploration","Cargo",...numbered(2,"Recommissioned",1)])),"");
+ assert.equal(warnings(build("traders",["Exploration",ship("Cargo",{Squadron:1}),ship("Recommissioned",{Squadron:1})])),"");
+});
+
+test("Chaos light cruisers use started 1,500s, Blackstones use complete 1,250s",()=>{
+ const core=[ship("Carnage",{"Warmaster (Ld 8)":1}),...squad(5,"Murder")];
+ for(const id of ["Pagan","Heretic","Schismatic","Unbeliever"]){
+  const pair=[...core,id,id];
+  assert.equal(warnings(build("black",[...core,id],1499)),"",id);
+  assert.ok(warnings(build("black",pair,1500)).includes(find("black",id).name+" · 2 / 1"),id);
+  assert.equal(warnings(build("black",pair,1501)),"",id);
+  assert.match(warnings(build("black",["Carnage",id],1501)),/native hulls required/);
+ }
+ for(const a of ["black","legion"]){
+  const lead=ship("Carnage",a==="black"?{"Warmaster (Ld 8)":1}:{"CSM Warmaster":1});
+  for(const [budget,count] of [[1249,0],[1250,1],[2499,1],[2500,2],[3750,3]]){
+   const ships=[lead,...squad(count,"Fortress")];
+   assert.equal(warnings(build(a,ships,budget)),"");
+   assert.match(warnings(build(a,[...ships,"Fortress"],budget)),/Blackstone Fortress/);
+  }
+ }
+});
+
+test("Craftworld flagship, ties and Aspect Warriors on Corsair reserves",()=>{
+ const plain=()=>ship("Wraithship",{"Weapons battery":1,Torpedoes:1});
+ const ghost=ship("Wraithship",{"Weapons battery":1,Torpedoes:1,Ghostship:1});
+ const admiral=ship("Wraithship",{"Weapons battery":1,Torpedoes:1,"Eldar Admiral":1});
+ assert.match(warnings(build("craft",[ghost])),/Ghostship.*flagship/);
+ assert.match(warnings(build("craft",[ghost,ghost])),/Ghostship.*flagship/);
+ for(const pair of [[ghost,plain()],[plain(),ghost],[ghost,admiral]])assert.equal(warnings(build("craft",pair)),"");
+ const large=ship("Dragonship",{"Weapons battery":1,Torpedoes:1,Ghostship:1});
+ assert.match(warnings(build("craft",[large,plain(),plain()])),/Ghostship.*flagship/);
+ assert.equal(warnings(build("craft",[large,plain(),admiral])),"");
+ const hero=ship("Wraithship",{"Weapons battery":1,Torpedoes:1,"Eldar Hero":1});
+ for(const id of ["Shadow","Eclipse","Aurora","Solaris"]){
+  const escort=ship(id,{"Aspect Warriors":1},"reserve");
+  const mixed=build("craft",[hero,plain(),plain(),escort],1000);
+  assert.equal(warnings(mixed),"");
+  assert.equal(mixed.entries[3].total,find("craft",id,"reserve").cost+20);
+ }
+ for(const [a,id] of [["craft","Flame"],["craft","Nightshade"],["corsairs","Shadow"]])
+  assert.ok(!find(a,id).options.some(o=>o.name==="Aspect Warriors"));
+});
+
+test("Tyranids · Escort Drone 10, Cruiser prow 20, independent profile rows and one mandatory choice",()=>{
+ const hive=ship("Hive",{"Prow torpedoes":1,"Thorax launch bay":1});
+ const drones=squad(6,"Drone",{"Feeder tentacles":1});
+ const base=build("hive",[hive,...drones]);
+ assert.equal(warnings(base),"");assert.equal(base.total,335);
+ assert.equal(find("hive","Drone").cost,10);assert.equal(find("vanguard","Scout").cost,20);
+ const profile={"Prow pyro-acid":1,"Thorax claws":1,"Side pyro-acid":1};
+ const r=build("hive",[hive,...drones,ship("Tyranid",profile)]);
+ assert.equal(warnings(r),"");assert.equal(r.total,455);
+ const weapons=Reference.arms(r.entries.at(-1));
+ assert.deepEqual(weapons[0],["Prow · Pyro-acid Battery","30cm","8","L/F/R"]);
+ assert.match(weapons[1][0],/Thorax · Massive Claws/);
+ assert.equal(weapons[2][2],"4");
+ const invalid=ship("Tyranid",{...profile,"Prow torpedoes":1});
+ assert.match(warnings(build("hive",[hive,...drones,invalid])),/Prow.*selected 2/);
+ assert.equal(find("hive","Hive").options.find(o=>o.name==="Prow pyro-acid").cost,30);
 });

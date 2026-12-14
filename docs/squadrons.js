@@ -117,7 +117,10 @@ const Squadrons=(()=>{
   for(const ships of [...explicit.values(),...autos.values()]){
    const id=sq(ships[0]),size=ships.length,label="Squadron "+(id||"auto")+" · ";
    const min=id?1:Math.ceil(size/hi),max=id?1:Math.floor(size/lo);
-   const loneAllowed=size===1&&(ships[0].form.id==="Messenger"||ships[0].combined||!id&&kind(ships[0])==="Transport");
+   // A lone unassigned Cargo Vessel can fill the transport slot (pp. 184, 186).
+   // An explicit escort number still requires a legal squadron.
+   const loneCargo=a==="traders"&&!id&&size===1&&ships[0].form.id==="Cargo";
+   const loneAllowed=size===1&&(ships[0].form.id==="Messenger"||ships[0].combined||loneCargo);
    const ok=loneAllowed||(size>=lo&&(id?size<=hi:min<=max));
    check(ok,label+size+" × escorts · "+lo+"–"+hi);
    if(a==="clanz"){
@@ -127,7 +130,7 @@ const Squadrons=(()=>{
     b.max+=max;state.tiddlas.set(idx,b);
     check(borrowed<=3*(id?1:Math.max(1,max)),"Blood Axes · 0–3 Imperial Navy / Chaos escorts per squadron.");
    }
-   if(a==="traders"&&kind(ships[0])!=="Transport")state.rtCount+=min;
+   if(a==="traders"&&!loneCargo&&kind(ships[0])!=="Transport")state.rtCount+=min;
    if(pirates){
     if(ok)state.pirateCount+=max;
     if(ships.some(e=>e.form.mode==="xeno")){

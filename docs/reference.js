@@ -43,7 +43,7 @@ const Reference=(()=>{
    return names.flatMap((name,i)=>has(name)&&rows[start+i]?[[prefix+rows[start+i][0]+(has(name)>1?" ×"+has(name):""),...rows[start+i].slice(1)]]:[]);
   }
   if(id==="Hive")return [...select(["Prow pyro-acid","Tentacles & claws","Prow bio-plasma","Prow torpedoes"],0,"Prow · "),...select(["Thorax pyro-acid","Thorax bio-plasma","Thorax launch bay"],4,"Thorax · "),...select(["Side pyro-acid","Side bio-plasma","Side launch bay"],7,"Side · ")];
-  if(id==="Tyranid")return [...select(["Prow tentacles","Prow claws","Prow torpedoes"],1,"Prow · "),...select(["Thorax tentacles","Thorax claws","Thorax torpedoes"],4,"Thorax · "),...select(["Side pyro-acid","Side bio-plasma"],7,"Side · ")];
+  if(id==="Tyranid")return [...select(["Prow pyro-acid","Prow tentacles","Prow claws","Prow torpedoes"],0,"Prow · "),...select(["Thorax tentacles","Thorax claws","Thorax torpedoes"],4,"Thorax · "),...select(["Side pyro-acid","Side bio-plasma"],7,"Side · ")];
   if(id==="Scout"||id==="Drone")return select(["Pyro-acid","Feeder tentacles","Bio-plasma discharge"]);
   if(id==="Kraken")return select(["Pyro-acid","Feeder tentacles","Massive claws","Torpedoes"]);
   if(["Wraithship","Dragonship","Shadowhunter"].includes(id))return select([id==="Shadowhunter"?"Phantom lance":"Pulsar lance","Weapons battery","Torpedoes","Launch bays"]);
@@ -111,6 +111,9 @@ const Reference=(()=>{
    Invincible:a==="calixis"?"Calixis · 0–1.":"Battleship · 1 per 3 cruisers or battlecruisers. No reserve slot.",
    Serpent:a==="calixis"?"Calixis · 0–2.":"Reserve Battlecruiser · 0–1.",
    Vanguard:"1 per 1,500 pts or part thereof. No reserve slot.",
+   Fortress:"1 per full 1,250 pts of the game limit. No commander.",
+   Blackship:a==="xenos"?"Up to 1,000 pts: 0–1. Above 1,000 pts: 1 required, maximum 2 for Puritans without a Combined Squadron.":"One per Hereticus detachment.",
+   Flame:"Aspect Warrior Fighting Crew included (p. 247).",
    Dethroner:a==="black"?"Battleship · 1 per 3 cruisers or heavy cruisers. No reserve slot.":"Warhost Nemesis · 0–1, reduced launch bays.",
    Desecrator:"Battleship · 1 per 3 cruisers or heavy cruisers. No reserve slot.",
    Punisher:f.mode==="marshal"?"Arbites Marshal · 0–3.":"1 per 1,000 pts or part thereof.",
@@ -121,8 +124,7 @@ const Reference=(()=>{
   };
   if(extra[f.id])hints.push(extra[f.id]);
   if(f.mode==="reserve"&&a==="black"){
-   if(f.id==="Pagan")hints.push("1 per 1,500 pts or part thereof.");
-   if(["Heretic","Schismatic","Unbeliever"].includes(f.id))hints.push("1 per full 1,500 pts.");
+   if(["Pagan","Heretic","Schismatic","Unbeliever"].includes(f.id))hints.push("1 of each class per 1,500 pts or part thereof.");
    if(f.id==="Apostate")hints.push("0–3 in the 13th Black Crusade.");
   }
   if(f.mode==="ally")hints.push("0–1 Corsair cruiser. Counts towards the cruiser limit, grants no support.");
@@ -132,7 +134,9 @@ const Reference=(()=>{
   if(f.mode==="venerable")hints.push("0–1 · ≥ 1,000 pts. Counts as a Battle Barge, keeps original hull type for reserves.");
   if(f.mode==="det")hints.push("0–1 Rogue Trader reserve cruiser (p. 185).");
   if(f.mode==="marine"&&a==="mechanicus")hints.push("1 Strike Cruiser per 3 Mechanicus capital ships. 1 Battle Barge per 3 Strike Cruisers. See p. 133.");
-  if(f.mode==="demi")hints.push("Bastions ≤ 50% of fleet cost. No support for battleships or grand cruisers.");
+  if(f.mode==="demi")hints.push("Bastions ≤ 50% of the game limit. No support for battleships or grand cruisers.");
+  if(f.fleet==="traders"&&f.id==="Cargo")hints.push("One Cargo Vessel satisfies the transport requirement. A lone, unnumbered Cargo Vessel can operate as a transport.");
+  if(f.fleet==="craft"&&["Wraithship","Dragonship"].includes(f.id))hints.push("A Ghostship cannot be the flagship, even without a Fleet Commander.");
   if(Fleet.isReserve(f)){
    const row=quotas(r).find(v=>v.code===code);
    if(row&&!(a==="mechanicus"&&f.mode==="marine"))hints.push(names()[code]+" · "+tr("штатных кораблей в расчёте","native hulls committed")+" "+row.spent+" / "+row.support);
@@ -152,7 +156,7 @@ const Reference=(()=>{
  function render(node,r,esc){
   const info=ARMY_INDEX[r.army];
   node.innerHTML='<div class="memo"><a href="'+esc(info.url)+'" target="_blank" rel="noopener">'+esc(info.title)+" · "+esc(info.date)+' ↗</a>'+
-   '<p>'+tr("Пороги зависят от набранных очков. Squadron 0 означает автоматическую группировку эскортов. Крупные корабли с номером 0 действуют отдельно до расстановки.","Thresholds use points spent. Squadron 0 groups escorts automatically and leaves capital ships independent until deployment.")+'</p>'+
+   '<p>'+tr("Пороги зависят от лимита очков в настройках ростера. Squadron 0 означает автоматическую группировку эскортов. Крупные корабли с номером 0 действуют отдельно до расстановки.","Thresholds use the game limit set in roster settings. Squadron 0 groups escorts automatically and leaves capital ships independent until deployment.")+'</p>'+
    r.reminders.map(note=>'<p lang="en" translate="no">'+esc(note)+'</p>').join("")+
    r.groups.map(group=>{const e=group[0];return '<section><strong>'+esc(Roster.groupName(group))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")+
    '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';

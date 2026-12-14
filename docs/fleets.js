@@ -204,7 +204,7 @@ ships("TY","Tyranid",`
 Hive B 200 333 Hive Ship
 Tyranid C 80 334 Tyranid Cruiser
 Kraken E 25 335
-Drone E 20 336 Escort Drone
+Drone E 10 336 Escort Drone
 Scout E 20 336b Vanguard Drone Ship`);
 function list(id,race,name,page,ships) {
  ARMY_INDEX[id]={title:race+" – "+name,date:"BBGM · p. "+page,url:BBGM+"#page="+page,page};
@@ -443,6 +443,7 @@ function setup(f) {
   }
  }
  if(a==="craft"&&native)add("Farseer",30);
+ if(a==="craft"&&m==="reserve"&&race==="EL"&&cap(f))add("Aspect Warriors",20,{note:"Craftworld · p. 251"});
  if(id==="Cairn")add("Sepulchre",50);
  if(id==="Kroot"&&a!=="traders"){
   add("+2 HP",20,{max:3});add("−2 HP",-20,{max:2});add("+1 Shield",10);add("+1 Turret",10);add("+15cm range",25);
@@ -460,7 +461,8 @@ function setup(f) {
   pick("Port / Starboard","Side pyro-acid:15|Side bio-plasma:20|Side launch bay:20",0,3);
  }
  if(id==="Tyranid"){
-  for(const part of ["Prow","Thorax"])pick(part,part+" tentacles:10|"+part+" claws:5|"+part+" torpedoes:10",1);
+  pick("Prow","Prow pyro-acid:20|Prow tentacles:10|Prow claws:5|Prow torpedoes:10",1);
+  pick("Thorax","Thorax tentacles:10|Thorax claws:5|Thorax torpedoes:10",1);
   pick("Port / Starboard","Side pyro-acid:15|Side bio-plasma:20",0,2);
  }
  if(is("Scout Drone Kraken"))pick("Armament",id==="Scout"?"Pyro-acid:5|Feeder tentacles:5":id==="Drone"?"Pyro-acid:10|Feeder tentacles:5|Bio-plasma discharge:5":"Pyro-acid:15|Massive claws:10|Feeder tentacles:5|Torpedoes:"+(a==="hive"?15:5),1);
@@ -619,7 +621,8 @@ function validate(r) {
  const by=(t,fn=()=>true)=>n(e=>t.includes(e.form.type)&&fn(e));
  const max=(label,quantity,limit)=>check(quantity<=limit,label+" · "+quantity+" / "+limit);
  const limit=(ids,num)=>{for(const id of keys(ids))max(hulls[id].name,count(id),num);};
- const spent=r.total,full=v=>Math.floor(spent/v),part=v=>Math.ceil(spent/v);
+ // Points thresholds use the agreed limit. Hull counts still depend on actual purchases.
+ const budget=r.budget,full=v=>Math.floor(budget/v),part=v=>Math.ceil(budget/v);
  const cmds=all.filter(commander);
  const hero=times("Eldar Hero"),mechanicus=a==="mechanicus",rt=a==="traders";
  const support=e=>!["ally","het","marshal","demi","guest"].includes(e.form.mode)&&e.form.id!=="Blackship";
@@ -628,7 +631,7 @@ function validate(r) {
  function flagship(group,leader){if(leader)check(group.every(e=>actual(e)<=actual(leader)),tr("Командующий должен быть на самом дорогом корабле.","The commander must be on the most expensive ship."));}
  if(!all.length)return [];
  if(!["harvest","hive","vanguard"].includes(a)){
-  const required=["black","legion"].includes(a)?1:mechanicus?Number(spent>=1000):a==="clanz"?part(500):a==="waaagh"?Number(spent>=500):Number(spent>750);
+  const required=["black","legion"].includes(a)?1:mechanicus?Number(budget>=1000):a==="clanz"?part(500):a==="waaagh"?Number(budget>=500):Number(budget>750);
   const allowed=ork.includes(a)?part(500):a==="pirates"?Math.min(3,part(500)):1;
   check(cmds.length>=required,tr("Нужен командующий","Commander required")+" · "+cmds.length+" / "+required);
   max(tr("Командующие","Commanders"),cmds.length,allowed);
@@ -636,8 +639,8 @@ function validate(r) {
  for(const row of quotas(r)){
   check(row.spent<=row.support,tr("Резерв","Reserves")+" · "+types[row.code]+" · "+tr("нужно штатных кораблей","native hulls required")+" "+row.spent+", "+tr("есть","available")+" "+row.support+" (p. 45)");
  }
- if(mode("demi"))check(mode("demi")*230*2<=spent,"Demiurg Bastion · ≤ 50% of fleet points (p. 310).");
- if(count("Ark"))check(spent>=1000&&all.some(e=>e.form.id==="Ark"&&q(e,"Archmagos Veneratus (Ld 9)")),"Ark Mechanicus · ≥ 1,000 pts and Archmagos Veneratus on board (p. 134).");
+ if(mode("demi"))check(mode("demi")*hulls.Bastion.cost*2<=budget,"Demiurg Bastion · ≤ 50% of game limit (p. 310).");
+ if(count("Ark"))check(budget>=1000&&all.some(e=>e.form.id==="Ark"&&q(e,"Archmagos Veneratus (Ld 9)")),"Ark Mechanicus · ≥ 1,000 pts and Archmagos Veneratus on board (p. 134).");
  if(count("Terminus")&&!count("Killer"))check(cmds.some(e=>e.form.id==="Terminus"),"Terminus Est · Warmaster required (p. 198).");
  const sm=n(e=>e.form.race==="SM"||e.form.mode==="venerable");
  const alien=n(e=>["EL","DE","TA"].includes(e.form.race)||e.form.id==="Xenos");
@@ -648,7 +651,7 @@ function validate(r) {
   max("Rogue Trader · p. 185",mode("det"),1);
   const esc=mode("escort")+times("RT auxiliary"),guest=mode("guest")-(mechanicus?by("E",e=>e.form.mode==="guest"):0);
   if(esc)check(mode("det")===1&&esc>=2&&esc<=6,"Rogue Trader · 1 cruiser + 2–6 escorts");
-  if(guest)check(mode("det")===1&&spent>=1000&&guest===1,"Rogue Trader · 1 cruiser, ≥ 1,000 pts, 1 Kroot or Demiurg.");
+  if(guest)check(mode("det")===1&&budget>=1000&&guest===1,"Rogue Trader · 1 cruiser, ≥ 1,000 pts, 1 Kroot or Demiurg.");
  }
  if(mode("het")){
   const escorts=by("E",e=>e.form.mode==="het");
@@ -683,13 +686,15 @@ function validate(r) {
   const borrowed=all.filter(e=>!native(e)&&["reserve","marine","guest"].includes(e.form.mode)&&e.form.id!=="Punisher"&&!["Kroot","Stronghold","Bastion"].includes(e.form.id));
   const donorsFor=borrowed.filter(e=>cap(e.form));
   if(donorsFor.length)for(const e of borrowed.filter(e=>e.form.type==="E")){
-   check(donorsFor.some(ship=>donors[ship.form.id]?.some(d=>donors[e.form.id]?.includes(d))),e.name+" · escort and reserve capital ship must share a donor list (p. 133).");
+   const sharedSource=donorsFor.some(ship=>donors[ship.form.id]?.some(d=>
+    (ship.form.race!=="IN"&&e.form.race!=="IN"||inLists.includes(d))&&tables[d].includes(e.form.id)));
+   check(sharedSource,e.name+" · escort and reserve capital ship must share "+(e.form.race==="IN"?"an Imperial Navy list":"a donor list")+" (p. 133).");
   }
  }
  if(["crusade","dominion","knights"].includes(a)){
   const v=mode("venerable"),barges=count("Barge gBarge")+v;
   max("Battle Barges",barges,Math.min(3,part(1000)));
-  max("Venerable Battle Barge",v,spent>=1000?1:0);
+  max("Venerable Battle Barge",v,budget>=1000?1:0);
   if(barges&&cmds.length&&commander(cmds[0]).name.startsWith("Master")){
    check(v&&a==="dominion"?cmds[0].form.mode==="venerable":cmds[0].form.mode==="venerable"||["Barge","gBarge"].includes(cmds[0].form.id),"Master of the Fleet · assign to Battle Barge (Venerable first in Dominion).");
   }
@@ -704,8 +709,9 @@ function validate(r) {
   max("Cruisers",C+G+H-count("Blackship"),12);
   limit("Firedagger",6);limit("Strike",3);
   const b=count("Blackship");
-  if(spent>=1000)check(b,"Blackship required at ≥ 1,000 pts.");
-  max("Blackships",b,full(1000)*(times("Radical")||times("Combined Squadron")?1:2));
+  if(budget>1000)check(b,"Blackship required above 1,000 pts.");
+  const second=budget>1000&&!times("Radical")&&!times("Combined Squadron");
+  max("Blackships",b,second?2:1);
   if(b&&cmds.length)check(cmds[0].form.id==="Blackship","Inquisitor · assign to Blackship.");
  }
  if(["black","legion","nemesis"].includes(a)){
@@ -736,15 +742,20 @@ function validate(r) {
    max("Chaos Lords",times("Chaos Lord"),3);
    max("Daemonships",times("Daemonship"),part(1500));
    max("CSM crew",times("Chaos Space Marines")+mode("csm"),part(1000));
-   limit("Fortress",full(1250));limit("Terminus",1);limit("Killer",spent>=1000?1:0);
+   limit("Fortress",full(1250));limit("Terminus",1);limit("Killer",budget>=1000?1:0);
    if(count("Killer"))check(cmds.some(e=>e.form.id==="Killer"&&(q(e,"Warmaster (Ld 9)")||q(e,"Abaddon"))),"Planet Killer · Ld 9 Warmaster or Abaddon.");
-   if(times("Abaddon"))check(spent>1000,"Abaddon · > 1,000 pts");
-   limit("Pagan",part(1500));limit("Heretic Schismatic Unbeliever",full(1500));limit("Apostate",3);
+   if(times("Abaddon"))check(budget>1000,"Abaddon · > 1,000 pts");
+   limit("Pagan Heretic Schismatic Unbeliever",part(1500));limit("Apostate",3);
   }
  }
  if(a==="corsairs"){limit("Void",full(1000));max("Cruisers",C,12);}
  if(["craft","corsairs"].includes(a)){
   limit("Flame",1);max("Farseers",times("Farseer"),3);
+  if(!cmds.length&&times("Ghostship")){
+   // A tie permits choosing any eligible ship of the highest value.
+   const highest=Math.max(...all.map(actual));
+   check(all.some(e=>!q(e,"Ghostship")&&actual(e)===highest),"Ghostship · the flagship must be a non-Ghostship, even without a commander (pp. 44, 246).");
+  }
   max("Dragonships",count("Dragonship"),Math.floor(count("Wraithship")/2)+Number(cmds.some(e=>e.form.id==="Dragonship")));
  }
  if(a==="dark"){max("Cruisers",C,12);check(E>=3*C,"Dark Eldar · ≥ 3 escorts per capital ship.");}
@@ -764,13 +775,13 @@ function validate(r) {
    limit("Custodian",full(1000));
    if(count("Custodian"))check(cmds.some(e=>e.form.id==="Custodian"&&q(e,"Kor’O")),"Custodian · Kor’O required aboard.");
   }else{
-   if(spent>750)check(count("Explorer"),"Explorer required above 750 pts.");
+   if(budget>750)check(count("Explorer"),"Explorer required above 750 pts.");
    limit("Hero",count("Explorer Merchant"));limit("Protector",Math.floor(count("Hero Merchant")/2));limit("Castellan",count("Defender"));
   }
   limit("Messenger",full(protection?750:500));
   // Individual hook assignments are resolved before grouping the roster.
   max("Demiurg",count("Bastion Stronghold",e=>e.form.mode==="merc"),Math.floor(by("BGHCL",e=>e.form.race==="TA"&&["native","ta"].includes(e.form.mode))/3));
-  max("Kroot",count("Kroot",e=>e.form.mode==="merc"),spent>1500?2:1);
+  max("Kroot",count("Kroot",e=>e.form.mode==="merc"),budget>1500?2:1);
  }
 
  if(rt){
@@ -779,7 +790,7 @@ function validate(r) {
   max("Capital ships",C+G+H+count("Stronghold Conveyor"),12);
   check(2*count("Exploration tEndeavour")>=C+H+G,"≥ 50% Exploration / RT Endeavour");
   check(count("Transport Freighter Cargo")||count("Conveyor")&&!times("Heavy Transport")&&!times("Repair Tender")&&!times("Fuel Tanker"),"Transport capacity required.");
-  limit("Conveyor",spent>=1000?1:0);limit("Stronghold",1);
+  limit("Conveyor",budget>=1000?1:0);limit("Stronghold",1);
   max("Demiurg",count("Stronghold Bastion"),Math.floor(local/3));
   limit("Kroot",local>=3?1:0);
   max("Allied battleship",by("B",e=>isReserve(e.form)),by("GHCL",e=>isReserve(e.form))>=3?1:0);
@@ -792,7 +803,7 @@ function validate(r) {
   }
  }
  if(a==="pirates"){
-  limit("Strike",1);limit("Fraal",spent>=750?1:0);
+  limit("Strike",1);limit("Fraal",budget>=750?1:0);
   max("Cruisers + Fraal",C+B,part(500));
   check(r.squadrons.pirateCount>=C,"Pirates · at least one separate squadron of 3–6 escorts per cruiser (p. 188).");
   const human=all.filter(e=>["E","T"].includes(e.form.type)&&e.form.mode!=="xeno"&&e.form.id!=="Xenos");
