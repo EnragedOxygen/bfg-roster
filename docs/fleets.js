@@ -362,7 +362,9 @@ function setup(f) {
  if(a==="harvest") pick("Fleet re-rolls","+1 fleet re-roll:25|+2 fleet re-rolls:75");
  if(m==="det") add("Veteran Rogue Trader",50);
  if(race==="RT"&&a!=="pirates"&&type!=="T"){
-  add("Random Navy Crew Skill",10);
+  add("Random Navy Crew Skill",10,type==="E"?{
+   price:(n,e)=>n&&!e.crewShared?10:0,note:"One roll per squadron · p. 178"
+  }:{});
   if(cap(f))pick("Xenotech","Random Xenotech:15|Chosen Xenotech:20");
  }
  if(id==="Conveyor"){
@@ -403,6 +405,10 @@ function setup(f) {
   if(id==="Governor")pick("Prow","Vengeance prow:-20|Furious prow:35");
   if(id==="Murder")add("Lance gun decks");
   if(id==="Mars")add("Targeting Matrix",15);
+  if(id==="Dominator")add("Hammer of Justice", -5,{note:"Early pattern · 45cm / 6 · p. 109"});
+  if(is("Defiant Endeavour Endurance mDefiant mEndeavour mEndurance tEndeavour"))add("Armoured prow",0,{note:"6+ front · 45° turns"});
+  if(id==="Cobra")add("Widowmakers",0,{note:"One Cobra squadron · applies to the whole squadron · p. 117"});
+  if(id==="Cargo")add("Fast Clipper",0,{note:"Advanced Drive Technology · no weapons · p. 184"});
   if(id==="Exorcist")add("30cm batteries");
   if(id==="Dauntless")add("Prow torpedoes",0,a==="xenos"&&native?{min:1}:{});
   if(id==="Despoiler")add("Prow torpedoes",10);
@@ -426,7 +432,7 @@ function setup(f) {
  if(a==="dark")add("Incubi Bodyguards",10);
  if(is("Torture Succubus Corsair")){
   const values={Torture:"Torpedoes:20|Phantom lance:20|Impaler:20|Launch bays:40",Succubus:"Torpedoes:25|Phantom lance:20|Weapons battery:20|Impaler:15",Corsair:"Torpedoes|Phantom lance|Weapons battery|Impaler"};
-  pick("Prow",values[id],id==="Torture"?0:1);add("Mimic Engine",type==="E"?5:20);
+  pick("Prow",values[id],id==="Corsair"?1:0);add("Mimic Engine",type==="E"?5:20);
  }
  if(is("Wraithship Dragonship Shadowhunter")){
   pick("Prow",(id==="Shadowhunter"?"Phantom":"Pulsar")+" lance|Weapons battery",1);
@@ -467,6 +473,15 @@ function setup(f) {
    pick("Clan","Goffs:20|Evil Sunz:20|Bad Moonz:30|Deathskullz:30|Blood Axes|Snakebites");
   }
   if(id!=="Rok")pick("Gubbins",a==="waaagh"?"Extra Power Field:25|Looted Torpedoes:20|Mad Meks:25|Maniac Gunners:35|Mega-Armoured Boarding Parties:15":"Extra Power Field:25|Looted Torpedoes:20|Mad Meks:25|Maniac Gunners:30|Mega-Armoured Boarding Parties:15|Extra Turrets:20|Looted Lances:10|Maniac Turrets:10|Ram Prow:10|Soopa Boostas:25|Tellyporta:15",0,a==="waaagh"?1:3,{max:1});
+  if(id==="Hulk"){
+   for(const opt of o.filter(v=>v.group==="Gubbins")){
+    opt.cost*=2;
+    // Keep the old option readable and removable in JSON and share links.
+    if(opt.name==="Soopa Boostas")Object.assign(opt,{max:0,conditional:true,note:"Not for Hulks · p. 268"});
+   }
+   add("Torpedo Bommerz",160,{note:"Space Hulk · p. 283"});
+   add("Boarding Torpedoes",15,{note:"Speed 20cm · 2D6 · p. 283"});
+  }
   if(a==="clanz"&&(cap(f)||id==="Grunt"))add("Klaws",id==="Grunt"?5:10);
  }
  if(m==="reserve"&&a==="traders"){
@@ -495,10 +510,25 @@ function setup(f) {
   }
  }
  if(type==="E"&&native&&a!=="mechanicus"&&fleets[a].some(h=>h.mode==="det"))add("RT auxiliary");
- if(type==="E")add("Squadron",0,{max:99,note:"0 = auto · same number = same squadron"});
+ if(type==="E"||["pirates","traders"].includes(a)&&type==="T"&&id!=="Conveyor")add("Squadron",0,{max:99,note:"0 = auto · same number = same squadron"});
+ if(cap(f)&&race!=="TY")add("Squadron",0,{max:99,note:"0 = independent · capital ships only · p. 39"});
+ if(m==="det"||id==="Blackship")add("Combined Squadron",0,{max:99,note:"0 = separate · enter the escort Squadron number · pp. 165, 179"});
+ if(a==="traders"&&id==="Cargo")add("Transport role",0,{note:"Exempt from the RT escort squadron limit · p. 186"});
+ if(tau.includes(a)&&is("Explorer Merchant Emissary Protector Custodian Orca Warden Dhow")){
+  add("Carrier",0,{max:3000,note:"Gravitic hooks · 0 = auto · pp. 307, 313–314"});
+ }
+ if(imperial.includes(a)&&a!=="mechanicus"&&cap(f)&&!["guest","demi","det"].includes(m)
+    &&(WEAPONS[f.page]?.some(row=>/torpedo/i.test(row[0]))||o.some(v=>/Prow torpedoes|Refit · S6 torpedoes/.test(v.name)))){
+  add("Melta Torpedoes",5,{conditional:true,configuration:true,note:"Sororitas Prioress · p. 169",
+    limit:(e,r)=>Number(hasPrioress(r)&&hasTubes(e)),price:(n,e,r)=>hasPrioress(r)&&hasTubes(e)?5*n:0});
+ }
+ if(a==="pirates"&&pool(type)==="C")add("Main Pirate Captain",0,{conditional:true,configuration:true,limit:e=>q(e,"Pirate Captain"),note:"Flagship · p. 188"});
  f.validate=e=>checkShip(e);
 }
 
+const hasPrioress=r=>r.entries.some(e=>q(e,"Sororitas Prioress")&&!q(e,"Radical")&&(q(e,"Hereticus Inquisitor")||q(e,"Hereticus Lord Inquisitor")));
+const hasTubes=e=>Reference.arms(e).some(row=>/torpedo/i.test(row[0]));
+const marks={"World Eaters":"Khorne","Emperor’s Children":"Slaanesh","Thousand Sons":"Tzeentch","Death Guard":"Nurgle","Other Legion":undefined};
 function checkShip(e){
  const {id,fleet:a,options}=e.form, cmd=commander(e), err=[];
  const has=k=>q(e,k)>0;
@@ -510,7 +540,7 @@ function checkShip(e){
  if(selected(e,"Legion")||has("Thunderhawks")){
   requires((a==="legion"||has("Chaos Space Marines")||id==="Terminus")&&!has("Daemonship"),"Legion · Chaos Space Marine crew required.");
   const mark=selected(e,"Mark")?.name;
-  for(const [legion,required] of Object.entries({"World Eaters":"Khorne","Emperor’s Children":"Slaanesh","Thousand Sons":"Tzeentch","Death Guard":"Nurgle","Other Legion":undefined})){
+  for(const [legion,required] of Object.entries(marks)){
    if(has(legion))requires(mark===required,legion+" · "+(required||"no Mark of Chaos")+" (p. 191).");
   }
   if(has("Thunderhawks"))requires(!has("Torpedo bombers")&&!has("Orbital mines")&&Reference.arms(e).some(row=>/launch bay/i.test(row[0])),"Thunderhawks · launch bays with Thunderhawks only.");
@@ -553,6 +583,7 @@ function checkShip(e){
  if(id==="Hammer"&&has("Boarding Torpedoes"))requires(has("Prow torpedoes"),"Boarding Torpedoes · torpedo variant required.");
  if(id==="Kroot"&&has("−2 HP"))requires(!has("+2 HP")&&!has("+1 Shield")&&!has("+1 Turret")&&!has("+15cm range"),"Kroot · additional systems require ≥ 10 HP.");
  if(id==="Hulk")requires(cmd,"Space Hulk · Warlord required");
+ if(has("Main Pirate Captain"))requires(has("Pirate Captain"),"Flagship · Pirate Captain required.");
  if(ork.includes(a)){
   if(selected(e,"Clan"))requires(cmd,"Clan · Warlord required");
   const count=options.reduce((n,o,i)=>o.group==="Gubbins"?n+e.counts[i]:n,0);
@@ -674,7 +705,7 @@ function validate(r) {
   limit("Firedagger",6);limit("Strike",3);
   const b=count("Blackship");
   if(spent>=1000)check(b,"Blackship required at ≥ 1,000 pts.");
-  max("Blackships",b,full(1000)*(times("Radical")?1:2));
+  max("Blackships",b,full(1000)*(times("Radical")||times("Combined Squadron")?1:2));
   if(b&&cmds.length)check(cmds[0].form.id==="Blackship","Inquisitor · assign to Blackship.");
  }
  if(["black","legion","nemesis"].includes(a)){
@@ -684,16 +715,23 @@ function validate(r) {
   if(a==="nemesis"){
    limit("Dethroner Blasphemer Hecate",1);limit("Devastation Pagan",2);limit("Apostate",6);
    max("Renegade Captains",times("Renegade Captain"),3);
-   max("Carriers",count("Dethroner Hecate Devastation"),Math.floor((B+H+C)/2));
+   max("Carriers · p. 228",n(e=>cap(e.form)&&Reference.arms(e).some(w=>/launch bay/i.test(w[0]))),Math.floor((B+G+H+C)/2));
   }else{
    flagship(all.filter(e=>e.form.id!=="Fortress"&&!q(e,"Daemonship")),cmds[0]);
    const crews=all.filter(e=>cap(e.form)&&!q(e,"Daemonship")&&(e.form.mode==="csm"||q(e,"Chaos Space Marines")||a==="legion"&&native(e)));
    const legionOf=e=>e.form.id==="Terminus"?"Death Guard":selected(e,"Legion")?.name;
-   const chosen=crews.map(legionOf);
+   const leader=crews.find(commander);
+   const inherited=leader&&legionOf(leader);
+   for(const e of crews){
+    if(!inherited||e===leader||q(e,"Chaos Lord")||legionOf(e))continue;
+    e.inheritedLegion=inherited;
+    if(Object.hasOwn(marks,inherited)&&selected(e,"Mark")?.name!==marks[inherited])
+     e.messages.push(inherited+" · "+(marks[inherited]||"no Mark of Chaos")+" · Warmaster’s Legion (p. 191).");
+   }
+   const chosen=crews.map(e=>legionOf(e)||e.inheritedLegion);
    if(chosen.includes("World Eaters"))check(!chosen.includes("Emperor’s Children"),"World Eaters / Emperor’s Children · rivalry (p. 191).");
    if(chosen.includes("Death Guard"))check(!chosen.includes("Thousand Sons"),"Death Guard / Thousand Sons · rivalry (p. 191).");
-   const leader=crews.find(commander);
-   if(leader&&legionOf(leader))check(crews.every(e=>q(e,"Chaos Lord")||!legionOf(e)||legionOf(e)===legionOf(leader)),"CSM · Warmaster’s Legion unless led by a Chaos Lord (p. 191).");
+   if(inherited)check(crews.every(e=>q(e,"Chaos Lord")||!legionOf(e)||legionOf(e)===legionOf(leader)),"CSM · Warmaster’s Legion unless led by a Chaos Lord (p. 191).");
    if(count("Devastation"))check(!cmds.some(e=>q(e,"Khorne"))&&!all.some(e=>e.form.id==="Devastation"&&q(e,"Khorne")),"Khorne · no Devastation with this mark or under a Khorne Warmaster (p. 190).");
    max("Chaos Lords",times("Chaos Lord"),3);
    max("Daemonships",times("Daemonship"),part(1500));
@@ -730,10 +768,7 @@ function validate(r) {
    limit("Hero",count("Explorer Merchant"));limit("Protector",Math.floor(count("Hero Merchant")/2));limit("Castellan",count("Defender"));
   }
   limit("Messenger",full(protection?750:500));
-  const orcas=3*count("Explorer")+2*(count("Merchant")-times("Ion cannons"));
-  const mix=all.reduce((s,e)=>s+(e.form.id==="Emissary"?3*q(e,"Assault")+2*q(e,"Support"):e.form.id==="Protector"?q(e,"Assault"):0),0);
-  const excess=Math.max(0,count("Orca Dhow")-orcas)+Math.max(0,count("Warden")-3*count("Custodian"));
-  check(excess<=mix,"Gravitic hooks · Orca / Dhow "+orcas+" · Warden "+(3*count("Custodian"))+" · shared "+mix);
+  // Individual hook assignments are resolved before grouping the roster.
   max("Demiurg",count("Bastion Stronghold",e=>e.form.mode==="merc"),Math.floor(by("BGHCL",e=>e.form.race==="TA"&&["native","ta"].includes(e.form.mode))/3));
   max("Kroot",count("Kroot",e=>e.form.mode==="merc"),spent>1500?2:1);
  }
@@ -749,23 +784,25 @@ function validate(r) {
   limit("Kroot",local>=3?1:0);
   max("Allied battleship",by("B",e=>isReserve(e.form)),by("GHCL",e=>isReserve(e.form))>=3?1:0);
   max("Auxiliaries",mode("aux"),6);
-  max("RT escorts",E-mode("aux")-count("Cargo"),local*6);
+  max("RT escort squadrons · p. 186",r.squadrons.rtCount,local);
   for(const human of [true,false]){
    const borrowing=all.filter(e=>["reserve","aux"].includes(e.form.mode)&&["IN","CH","AM","SM"].includes(e.form.race)===human);
-   if(borrowing.length)check(Object.values(tables).some(list=>borrowing.every(e=>list.includes(e.form.id))),"Rogue Trader · one common "+(human?"human":"xenos")+" donor fleet (p. 186).");
+   const sources=human?[...inLists,"mechanicus","dominion","black","legion"]:["craft","corsairs","dark",...tau];
+   if(borrowing.length)check(sources.some(source=>borrowing.every(e=>tables[source].includes(e.form.id))),"Rogue Trader · one common "+(human?"human":"xenos")+" donor fleet (p. 186).");
   }
  }
  if(a==="pirates"){
   limit("Strike",1);limit("Fraal",spent>=750?1:0);
   max("Cruisers + Fraal",C+B,part(500));
-  check(E>=3*C,"Pirates · ≥ 3 escorts per cruiser.");
-  const technical=count("Idolator Infidel Firestorm Falchion Cobra Carrier");
-  max("Ordnance & lances",technical,count("Iconoclast Sword Recommissioned Cargo Freighter Transport Q"));
-  const raiders=all.filter(e=>e.form.mode==="xeno");
-  const groups=distinct(raiders.map(e=>e.form.race+q(e,"Squadron")));
-  max("Xenos squadrons",groups.length,part(1000));
-  for(const key of groups)max("Xenos squadron",raiders.filter(e=>e.form.race+q(e,"Squadron")===key).reduce((s,e)=>s+e.total,0),150);
-  flagship(all.filter(e=>pool(e.form.type)==="C"),cmds.sort((x,y)=>actual(y)-actual(x))[0]);
+  check(r.squadrons.pirateCount>=C,"Pirates · at least one separate squadron of 3–6 escorts per cruiser (p. 188).");
+  const human=all.filter(e=>["E","T"].includes(e.form.type)&&e.form.mode!=="xeno"&&e.form.id!=="Xenos");
+  const weapons=human.map(e=>Reference.arms(e).map(row=>row[0]));
+  const advanced=weapons.filter(w=>w.some(name=>/torpedo|launch bay|lance/i.test(name))).length;
+  max("Ordnance & lances",advanced,weapons.filter(w=>w.length&&w.every(name=>/weapons? battery/i.test(name))).length);
+  max("Xenos squadrons",r.squadrons.xenosCount,part(1000));
+  const other=all.filter(e=>pool(e.form.type)==="C"&&!commander(e));
+  check(cmds.every(c=>other.every(e=>actual(c)>=actual(e))),"Pirate Captains · assign to the most expensive cruisers (p. 188).");
+  if(cmds.length>1)check(times("Main Pirate Captain")===1,"Pirate Captains · nominate one Main Pirate Captain (p. 188).");
  }
  if(ork.includes(a)){
   limit("Gorbag Slamblasta Dethdeala Kroolboy",1);max("’Uge ships",B+H,Math.floor(CL/2));
@@ -781,36 +818,26 @@ function validate(r) {
     const get=types=>group.filter(e=>types.includes(e.form.type)).length;
     const uge=get("BH"),big=get("CL"),rok=get("X"),esc=get("E");
     const slots=2+Number(selected(cmd[0]||group[0],"Re-rolls")?.name[1]||0);
-    check(esc>=3&&uge<=1&&uge+Math.ceil(big/2)+Math.ceil(rok/4)+Math.ceil(esc/10)<=slots&&uge+big+rok+Math.floor(esc/3)>=slots,name+"1 Tiddla + "+(slots-1)+" choices (p. 287).");
+    const {min,max:possible}=r.squadrons.tiddlas.get(i)||{min:0,max:0};
+    check(esc>=3&&uge<=1&&uge+Math.ceil(big/2)+Math.ceil(rok/4)+min<=slots&&uge+big+rok+possible>=slots,name+"1 Tiddla + "+(slots-1)+" choices (p. 287).");
     if(group.some(e=>e.form.mode==="blood"))check(group.some(e=>q(e,"Blood Axes")),name+"Blood Axes required.");
     if(group.some(e=>q(e,"Snakebites")))check(!big&&!uge,name+"Snakebites · Escorts / Roks / Hulk only.");
    }
   }
- }
- // Unnumbered escorts can be split into any legal set of squadrons. A positive
- // squadron number always denotes one explicit group, including mixed designs.
- const groups=new Map();
- for(const e of all.filter(e=>e.form.type==="E")){
-  if(["Orca","Warden","Dhow"].includes(e.form.id))continue;
-  const sq=q(e,"Squadron"),m=e.form.mode;
-  const key=[q(e,"Skwadron"),sq,a==="armageddon"&&e.form.race==="SM"?"SM":"",a==="mechanicus"&&native(e)?"AM":"",m==="escort"||q(e,"RT auxiliary")?"RT":m==="het"?m:m==="xeno"?m+e.form.race:""].join("/");
-  if(!groups.has(key))groups.set(key,[]);
-  groups.get(key).push(e);
- }
- for(const group of groups.values()){
-  if(group.some(e=>e.form.mode==="blood"))check(group.filter(e=>e.form.mode==="blood").length<=3,"Blood Axes · 0–3 Imperial Navy / Chaos escorts per squadron.");
-  const sq=q(group[0],"Squadron"),count=group.length;
-  const [lo,hi]=ork.includes(a)?[3,10]:a==="vanguard"?[6,12]:a==="hive"?[1,12]:a==="pirates"?[3,6]:[2,6];
-  if(count===1&&group[0].form.id==="Messenger")continue;
-  check((sq?count>=lo&&count<=hi:Math.ceil(count/hi)*lo<=count),"Squadron "+(sq||"auto")+" · "+count+" × "+types.E+" · "+lo+"–"+hi);
  }
  return out;
 }
 function composition(e){
  const options=e.form.options.flatMap((o,i)=>{
   const v=e.counts[i];
-  return !v?[]:["Skwadron","Squadron"].includes(o.name)?[o.name+" "+v]:[(v===1?"":v+" × ")+o.name];
+  if(!v||o.name==="Carrier"||o.name==="Random Navy Crew Skill"&&e.crewShared)return [];
+  return ["Skwadron","Squadron","Combined Squadron"].includes(o.name)?[o.name+" "+v]:[(v===1?"":v+" × ")+o.name];
  });
+ if(e.carrier)options.push("Carrier #"+e.carrier+(e.parentName?" · "+e.parentName:""));
+ if(e.widowmakers&&!q(e,"Widowmakers"))options.push("Widowmakers");
+ if(e.combined)options.push("Combined Squadron "+e.combined);
+ if(e.inheritedLegion)options.push(e.inheritedLegion+" (Warmaster)");
+ if(e.crewShared)options.push("Crew Skill · shared");
  return [native(e)?types[e.form.type]:e.section,...options].join(" · ");
 }
 function notes(f){
@@ -831,7 +858,7 @@ for(const [id,forms] of Object.entries(fleets)){
   if(!group){group={name:f.section,forms:[]};sections.push(group);}
   group.forms.push(f);
  }
- registerArmy(id,{sections,composition,validate});
+ registerArmy(id,{sections,composition,validate,prepare:r=>Squadrons.prepare(r),reminders:r=>Squadrons.reminders(r)});
 }
-return {quotas,fleets,types,isReserve,q,commander,hulls};
+return {quotas,fleets,types,isReserve,q,commander,hulls,hasPrioress};
 })();

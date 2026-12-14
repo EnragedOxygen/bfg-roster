@@ -27,8 +27,10 @@ const Reference=(()=>{
   if(e.form.id==="Kroot")row[0]="Special/"+(10+2*(has("+2 HP")-has("−2 HP")));
   if(has("Additional shield")||has("Extra Power Field")||has("+1 Shield"))row[3]=String(Number(row[3])+1);
   if(has("Extra turrets")||has("Extra Turrets")||has("+1 Turret"))row[5]=String(Number(row[5])+1);
-  if(has("Furious prow"))row[4]="6+ front / 5+";
-  if(has("Reduced launch bays")||has("Soopa Boostas"))row[1]=(parseInt(row[1])+5)+"cm";
+  if(has("Furious prow")||has("Armoured prow"))row[4]="6+ front / 5+";
+  if(has("Armoured prow"))row[2]="45°";
+  if(has("Fast Clipper")||e.evilSunz)row[1]=(parseInt(row[1])+5)+"cm";
+  if(has("Reduced launch bays")||has("Soopa Boostas")&&e.form.id!=="Hulk")row[1]=(parseInt(row[1])+5)+"cm";
   if(has("Maniac Turrets"))row[5]="D3";
   if(has("Extra Turrets")&&e.form.type!=="E")row[5]=String(Number(row[5])+1);
   if(e.form.id==="Conveyor"){row[3]=String(+row[3]+has("Repair Tender"));row[1]=(15+5*has("Fuel Tanker"))+"cm";}
@@ -47,6 +49,8 @@ const Reference=(()=>{
   if(["Wraithship","Dragonship","Shadowhunter"].includes(id))return select([id==="Shadowhunter"?"Phantom lance":"Pulsar lance","Weapons battery","Torpedoes","Launch bays"]);
   if(["Torture","Corsair","Succubus"].includes(id))return [rows[0],...select(["Torpedoes","Phantom lance",...(id==="Torture"?["Impaler","Launch bays"]:["Weapons battery","Impaler"])],1)];
   if(id==="Basha")return [...rows.slice(0,2),...select(["Gunz","Heavy gunz","Torpedo launcha"],2)];
+  if(has("Fast Clipper"))return [];
+  if(e.widowmakers)rows=rows.filter(row=>!/weapons? battery/i.test(row[0]));
   if(id==="Hammer")rows.splice(has("Prow torpedoes")?1:2,1);
   if(id==="Kroot"){rows[0][2]=String(12+2*(has("+2 HP")-has("−2 HP")));if(has("+15cm range"))rows[0][1]="45cm";}
   if(e.form.mode==="venerable"){
@@ -60,6 +64,8 @@ const Reference=(()=>{
   }
   rows=rows.flatMap(row=>{
     const name=row[0];
+    if(has("Hammer of Justice")&&/weapons? battery/i.test(name)){row[1]="45cm";row[2]="6";}
+    if(id==="Hulk"&&has("Torpedo Bommerz")&&/launch bay/i.test(name))row[1]+=" / Torpedo Bommerz: 20cm";
     if(has("30cm batteries")&&/Weapons Battery/i.test(name)){row[1]="30cm";row[2]="10";}
     if(has("Lance gun decks")&&/Weapons Battery/i.test(name))return [[name,"45cm","4",row[3]],[name.split(" ")[0]+" Lance Battery","45cm","2",row[3]]];
     if(has("Dorsal lance")&&id!=="Slayer"&&/Prow Torpedo/i.test(name))return [];
@@ -90,6 +96,7 @@ const Reference=(()=>{
     else row[2]=String(+row[2]+logistics);
    }
   }
+  if(id==="Hulk"&&has("Boarding Torpedoes"))rows.push(["Boarding Torpedoes","Speed: 20cm","2D6","—"]);
   if(has("Dorsal bombardment cannon"))rows.push(["Dorsal Bombardment Cannon","30cm","3","L/F/R"]);
   if(has("Dorsal lance"))rows.push(["Dorsal Lance",id==="Slayer"?"60cm":"30cm","1","L/F/R"]);
   return rows;
@@ -119,6 +126,7 @@ const Reference=(()=>{
    if(f.id==="Apostate")hints.push("0–3 in the 13th Black Crusade.");
   }
   if(f.mode==="ally")hints.push("0–1 Corsair cruiser. Counts towards the cruiser limit, grants no support.");
+  if(f.fleet==="clanz"&&f.type==="E")hints.push("Skwadron = Warlord’s command. Squadron = one separate Tiddla formation (p. 287).");
   if(f.id==="Terminus")hints.push("Death Guard · p. 191.");
   if(f.mode==="borrow")hints.push("Obscurus only · shares Imperial Navy reserve slots. No class variants.");
   if(f.mode==="venerable")hints.push("0–1 · ≥ 1,000 pts. Counts as a Battle Barge, keeps original hull type for reserves.");
@@ -144,7 +152,8 @@ const Reference=(()=>{
  function render(node,r,esc){
   const info=ARMY_INDEX[r.army];
   node.innerHTML='<div class="memo"><a href="'+esc(info.url)+'" target="_blank" rel="noopener">'+esc(info.title)+" · "+esc(info.date)+' ↗</a>'+
-   '<p>'+tr("Пороговые значения зависят от набранных очков. Для эскортов можно указать общий номер эскадры. 0 означает автоматическую проверку размера.","Thresholds use points spent. Give escorts a shared squadron number, or leave 0 for automatic size checks.")+'</p>'+
+   '<p>'+tr("Пороги зависят от набранных очков. Squadron 0 означает автоматическую группировку эскортов. Крупные корабли с номером 0 действуют отдельно до расстановки.","Thresholds use points spent. Squadron 0 groups escorts automatically and leaves capital ships independent until deployment.")+'</p>'+
+   r.reminders.map(note=>'<p lang="en" translate="no">'+esc(note)+'</p>').join("")+
    r.groups.map(group=>{const e=group[0];return '<section><strong>'+esc(Roster.groupName(group))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")+
    '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';
  }

@@ -237,7 +237,21 @@
     $("quota").innerHTML=Reference.quota(roster);
     Reference.render($("reference-body"),roster,esc);
   }
-  function draftChanged() { hasEdits = true; renderSheet(); }
+  function setChoice(item,name,value){
+    // Shared links may have sparse choices, or share an array between copies.
+    item.choices=item.choices.filter(c=>c[0]!==name);
+    if(value)item.choices.push([name,value]);
+  }
+  function draftChanged() {
+    hasEdits = true;
+    if (roster && Fleet.hasPrioress(roster)) {
+      const updated=Roster.decode(raw);
+      if(!Fleet.hasPrioress(updated)) {
+        for(const item of raw.entries)setChoice(item,"Melta Torpedoes",0);
+      } else { renderSheet(updated); return; }
+    }
+    renderSheet();
+  }
   function armies(newRoster = false) {
     open(newRoster ? "new" : "armies", newRoster ? t("Флот нового ростера") : t("Выбор флота"),
       '<label class="search"><i aria-hidden="true"></i><input id="army-search" type="search" aria-label="' + t("Найти флот") + '" placeholder="' + t("Найти флот…") + '"></label>' +
@@ -306,6 +320,20 @@
     });
     const rows = opts.map((opt, i) => {
       if (opt.hidden) return "";
+      if(opt.name==="Carrier"&&Squadrons.gunship(e)){
+        const current=e.counts[i],hosts=roster.entries.filter(Squadrons.carrier);
+        const auto=tr("Авто","Auto")+(!current&&e.carrier?" · #"+e.carrier:"");
+        const values=new Map([[0,auto]]);
+        for(const host of hosts){
+          const [type,n]=Squadrons.hooks(host);
+          values.set(host.carrier,"#"+host.carrier+" · "+(host.customName||host.name)+" · "+n+" × "+type);
+        }
+        if(!values.has(current))values.set(current,"#"+current+" · "+tr("носитель удалён","missing carrier"));
+        const choices=[...values].map(([value,label])=>'<option value="'+value+'"'+(current===value?' selected':'')+'>'+esc(label)+'</option>').join("");
+        return '<label class="edit-row mount-select"><span class="form-name">'+tr("Носитель","Carrier")+'</span><select data-opt="'+i+'" data-act="carrier">'+choices+'</select></label>';
+      }
+      if(opt.name==="Random Navy Crew Skill"&&e.crewShared&&!e.counts[i])
+        return '<div class="edit-row"><span>Random Navy Crew Skill</span><span class="subtle">'+tr("Уже куплено для эскадры","Already purchased for this squadron")+'</span></div>';
       if(!e.counts[i]&&e.form.fleet==="black"&&e.form.id!=="Terminus"&&!Fleet.q(e,"Chaos Space Marines")&&(opt.group==="Legion"||opt.name==="Thunderhawks"||opt.name==="Terminator Boarding Party"))return "";
       if(!e.counts[i]&&opt.retinue&&!Fleet.q(e,"Hereticus Inquisitor")&&!Fleet.q(e,"Hereticus Lord Inquisitor"))return "";
       if(!e.counts[i]&&opt.name==="Radical"&&e.form.id!=="Blackship"&&!Fleet.commander(e)?.name.includes("Inquisitor"))return "";
@@ -378,6 +406,18 @@
     opts.forEach((x,i)=>{
       if (counts[i] && x.configuration && x.conditional && x.limit && !x.limit(next,roster) && x.limit(e,roster)) counts[i]=0;
     });
+    if(opt.name==="Carrier"){
+      if(Squadrons.gunship(e)&&val){
+        const host=roster.entries.find(h=>Squadrons.carrier(h)&&h.carrier===val);
+        if(host)setChoice(raw.entries.find(item=>item.id===host.id),"Carrier",val);
+      }else if(Squadrons.carrier(e)&&e.carrier){
+        for(const [j,g] of roster.entries.entries())
+          if(Squadrons.gunship(g)&&Squadrons.number(g)===e.carrier)setChoice(raw.entries[j],"Carrier",val);
+      }
+    }
+    if(opt.name==="Random Navy Crew Skill"&&e.form.type==="E"&&e.crewPeers){
+      for(const item of raw.entries)if(e.crewPeers.includes(item.id))setChoice(item,opt.name,0);
+    }
     raw.entries.find(item => item.id === editing).choices = opts.map((o,i) => [o.name, counts[i], i]);
     draftChanged(); editor(editing, true);
   }
@@ -475,6 +515,7 @@
     }
     if (act === "duplicate") {
       const item = structuredClone(raw.entries.find(item => item.id === editing));
+      if(Squadrons.carrier(roster.entries.find(e=>e.id===editing)))setChoice(item,"Carrier",0);
       item.id = Roster.uuid(); raw.entries.push(item);
       draftChanged(); close(); notice(t("Корабль продублирована"));
     }
@@ -563,6 +604,7 @@
       if (e.target.value !== "") setQty(Number(e.target.value), 1);
       else if (e.target.dataset.selected !== "") setQty(Number(e.target.dataset.selected), 0);
     }
+    if (e.target.dataset.act === "carrier") setQty(Number(e.target.dataset.opt),Number(e.target.value));
     if (e.target.dataset.act === "amount") setQty(Number(e.target.dataset.opt), e.target.valueAsNumber);
     if (e.target.id === "import-file" && e.target.files[0]) {
       try {

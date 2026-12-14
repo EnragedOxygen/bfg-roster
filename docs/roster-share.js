@@ -408,7 +408,17 @@ const SHARE_NAMES_V1 = [
  "Thorax claws",
  "Thorax torpedoes",
  "Escort Drone",
- "Bio-plasma discharge"
+ "Bio-plasma discharge",
+ "Hammer of Justice",
+ "Armoured prow",
+ "Widowmakers",
+ "Fast Clipper",
+ "Combined Squadron",
+ "Transport role",
+ "Main Pirate Captain",
+ "Carrier",
+ "Melta Torpedoes",
+ "Torpedo Bommerz"
 ];
 const RosterShare = (() => {
   // v1 uses "~" between rows and "." between fields. Names are permanent base-36 codes

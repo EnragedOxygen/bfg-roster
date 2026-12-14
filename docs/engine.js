@@ -72,6 +72,8 @@ const Roster = (() => {
       opts.forEach((opt,i)=>{ if (opt.legacyQuantity && !seen.has(i)) counts[i]=opt.legacyQuantity(entry); });
       roster.entries.push(entry);
     }
+    // Resolve squadron-wide purchases and linked profiles before pricing the ships.
+    ARMIES.get(raw.army).prepare?.(roster);
     for (const entry of roster.entries) {
       entry.total = entryCost(entry, roster);
       if (!Number.isSafeInteger(entry.total)) throw new Error(t("Не удалось рассчитать стоимость ") + entry.name);
@@ -120,7 +122,7 @@ const Roster = (() => {
     roster.reminders = army.reminders?.(roster) ?? [];
     roster.pool = army.pool?.(roster) || "";
     for (const entry of roster.activations) {
-      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description]);
+      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
@@ -151,6 +153,7 @@ const Roster = (() => {
       lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
       lines.push("");
     }
+    lines.push(...roster.reminders);
     if (roster.pool) lines.push(roster.pool, "");
     const warnings = problems(roster);
     if (warnings.length) lines.push(t("Замечания к ростеру"), ...warnings, "");

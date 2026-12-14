@@ -77,6 +77,7 @@ const RosterReport = (() => {
         blocks.push({kind:"formation",children});
       }
     }
+    if(prefs.rules!=="none")for(const note of roster.reminders)line("small",note);
     if (roster.pool) line("p",roster.pool);
     if(prefs.profiles==="summary"){
       line("h2",t("Профили кораблей"));
