@@ -1,13 +1,10 @@
 "use strict";
 // BBGM p. 415. This pass only inspects the final purchases, profiles and squadrons.
-// The normal fleet checks (including the p. 45 reserve quotas) run in every mode.
 const Tournament=(()=>{
-  const {q}=Fleet;
+  const {q,isCapital,colossal}=Fleet;
   const unique=new Set(["Ark","Seditio","Killer","Terminus","Fortress","Flame","Gorbag","Slamblasta","Dethdeala","Kroolboy","Hulk"]);
-  const isCapital=e=>"BGHCL".includes(e.form.type)||e.form.id==="Conveyor";
-  const colossal=e=>["Hulk","Fortress"].includes(e.form.id);
   const title=(r,compact=false)=>[r.tournament?tr("Турнирные правила","Tournament rules"):tr("Без турнирных правил","Tournament rules off"),
-    r.campaign&&!compact?tr("Флот для кампании","Campaign fleet")+" · Renown "+r.renown+
+    r.campaign&&!compact?tr("Флот для кампании","Campaign fleet")+(Campaign.sizes[r.budget]?" · "+Campaign.sizes[r.budget]:"")+" · Renown "+r.renown+
       (r.noPlayer?" · "+tr("Без флагмана игрока","Player flagship absent"):""):""].filter(Boolean).join(" · ");
 
   // BBGM group ruling: earning a reserve or ally slot never spends Support.

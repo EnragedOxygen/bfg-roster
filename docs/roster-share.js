@@ -459,7 +459,7 @@ const RosterShare = (() => {
     for (const [index,e] of roster.entries.entries()) {
       const options=Roster.options(e.form);
       const choices=options.flatMap((opt,i)=>{
-        const qty=e.counts[i];
+        const qty=(e.savedCounts||e.counts)[i];
         if (!opt.legacyQuantity && qty===(opt.initial ?? opt.min ?? 0)) return [];
         const fields=[nameCode(opt.name)];
         const duplicate=options.findIndex(o=>o.name===opt.name)!==i;

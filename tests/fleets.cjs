@@ -4,8 +4,7 @@ const assert=require("node:assert/strict");
 const test=require("node:test");
 const find=(a,id,m)=>Fleet.fleets[a].find(f=>f.id===id&&(!m||m===f.mode));
 function build(a,items,budget=750,mode={}){
- // Isolate ordinary fleet-list checks unless a case requests tournament rules.
- const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),{tournamentRules:false},mode);
+ const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),mode);
  for(const spec of items){
   const [id,mode,opts={}]=typeof spec==="string"?[spec]:spec;
   const f=find(a,id,mode);assert.ok(f,[a,id,mode].join("/"));
@@ -938,15 +937,17 @@ test("Group ruling 15 · Planetary Assault uses complete blocks of 1,500 points"
 });
 
 const tour=(a,items,budget=1250,flags={})=>build(a,items,budget,{...flags,tournamentRules:true});
-test("New rosters start with tournament checks enabled for every fleet",()=>{
-  for(const a of Object.keys(Fleet.fleets)){
-    const raw=Roster.create(a);
-    assert.equal(raw.tournamentRules,true,a);
-    assert.ok(Roster.decode(raw).tournament,a);
-    delete raw.tournamentRules;
-    assert.equal(Roster.decode(raw).tournament,undefined);
-    assert.ok(Roster.create(a).tournamentRules);
-  }
+test("New rosters start with no optional rules for every fleet",()=>{
+ for(const a of Object.keys(Fleet.fleets)){
+  const raw=Roster.create(a),r=Roster.decode(raw);
+  assert.equal(!!raw.tournamentRules,false,a);
+  assert.equal(r.tournament,undefined,a);
+  assert.equal(r.campaign,false,a);
+  assert.equal(r.scenario,undefined,a);
+  assert.equal(r.budget,1250);
+  assert.ok(Roster.decode({...raw,tournamentRules:true}).tournament);
+  assert.equal(Roster.decode(Roster.create(a)).tournament,undefined);
+ }
 });
 test("Saved rosters, older links and JSON retain their tournament settings",()=>{
   const raw=Roster.create("gothic");
@@ -988,7 +989,10 @@ test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links a
   }
   assert.throws(()=>Roster.decode({...Roster.create("gothic"),campaign:"false"}),/Invalid game mode/);
   const items=squad(2,"Lunar",{"Fleet Admiral (Ld 8)":1});
-  assert.match(warnings(tour("gothic",items,1250,{campaign:true})),/Commanders · 2/);
+  const withoutPurchases=tour("gothic",items,1250,{campaign:true});
+ assert.doesNotMatch(warnings(withoutPurchases),/Commanders · 2/);
+ assert.equal(withoutPurchases.total,360);
+ assert.equal(withoutPurchases.entries.filter(e=>e.player).length,1);
   for(const [a,id] of [["black","Killer"],["legion","Terminus"],["protection","Custodian"],["mechanicus","Ark"],["traders","Conveyor"],["craft","Flame"]]){
     const r=tour(a,[id],1250,{campaign:true});
     assert.doesNotMatch(warnings(r),/Commander required|Warmaster required|Veneratus on board|Kor’O required|Veteran Rogue Trader required|Supreme Admiral or Hero required|Ld 9 Warmaster/);
@@ -1066,7 +1070,7 @@ test("Batch escort purchase · common equipment and squadron, independent IDs an
   const raw=Roster.create("dark"),f=find("dark","Corsair");
   const items=Roster.addEscorts(raw,f,3,{Squadron:7,Impaler:1});
   assert.equal(new Set(items.map(x=>x.id)).size,3);
-  assert.equal(Roster.decode(raw).tournament.escorts,1);
+  assert.equal(Roster.decode({...raw,tournamentRules:true}).tournament.escorts,1);
   assert.equal(Roster.decode(raw).total,150);
   items[0].choices.find(c=>c[0]==="Squadron")[1]=8;
   assert.deepEqual(Roster.decode(raw).entries.map(e=>Fleet.q(e,"Squadron")),[8,7,7]);
@@ -1078,7 +1082,7 @@ test("Batch escort purchase · common equipment and squadron, independent IDs an
 
 // Campaign data is stored alongside, never instead of, skirmish purchases.
 function campaignFleet(a,id,opts={},extra={}){
- const raw=Object.assign(Roster.create(a,"Campaign",750),{campaign:true,tournamentRules:false},extra);
+ const raw=Object.assign(Roster.create(a,"Campaign",1250),{campaign:true,tournamentRules:false},extra);
  const f=find(a,id),item=Roster.add(raw,f.section,f);
  for(const name in opts)item.choices.find(c=>c[0]===name)[1]=opts[name];
  return raw;
@@ -1092,11 +1096,11 @@ test("BBGM 369, 373, 378 · free player, rank thresholds in both directions and 
   const r=Roster.decode({...raw,renown}),p=r.promotion;
   assert.equal(p.title,title);assert.equal(p.ld,ld);assert.equal(p.rr,1);
   assert.deepEqual(p.extras,limits?[limits+" × Push The Limit"]:[]);
-  assert.equal(r.total,185);assert.equal(warnings(r),"");
+  assert.equal(r.total,185);assert.doesNotMatch(warnings(r),/Commander|re-roll/);
   assert.doesNotMatch(Roster.composition(r.entries[0],r),/\+2 re-rolls/);
  }
  assert.equal(Roster.decode({...raw,campaign:false}).total,410);
- assert.equal(Roster.decode({...raw,noPlayer:true}).total,410);
+ assert.equal(Roster.decode({...raw,noPlayer:true}).total,185);
  for(const renown of [0,-5,1.2,Infinity,null,"10",Number.MAX_SAFE_INTEGER+1])
   assert.throws(()=>Roster.decode({...raw,renown}),/Renown/);
 });
@@ -1144,10 +1148,10 @@ test("BBGM 380–381 · tables, faction-specific gains and tableless fleets",()=
   ["dark",51,"Dread Archont","+2",3],["commerce",11,"El’Mont’Yr",9,2],["protection",31,"O’Kais’Kor",10,2]
  ];
  for(const [a,renown,title,ld,rr] of cases){
-  const p=build(a,[],750,{campaign:true,renown}).promotion;
+  const p=build(a,[],Campaign.canLead(a,1250)?1250:1000,{campaign:true,renown}).promotion;
   assert.deepEqual([p.title,p.ld,p.rr],[title,ld,rr],a);
  }
- for(const a of ["hive","vanguard","pirates"])assert.equal(build(a,[],750,{campaign:true}).promotion,null);
+ for(const a of ["hive","vanguard","pirates"])assert.equal(build(a,[],Campaign.canLead(a,1250)?1250:1000,{campaign:true}).promotion,null);
 });
 test("Appeals · no hull or unrelated option discounts, grouping, reports, JSON and compact links",()=>{
  const raw=campaignFleet("black","Carnage",{"Chaos Lord":1,"Khorne":1},{renown:27,god:"Khorne",noPlayer:true,scenario:{id:"defence",dice:5}});
@@ -1369,4 +1373,94 @@ test("Cross-faction variants · named upgrades stay local, class and mandatory o
  assert.match(warnings(Roster.decode(old)),/Named variant Bringer of Despair/);
  old.entries[0].choices.find(c=>c[0]==="45cm dorsal lances")[1]=0;
  assert.doesNotMatch(warnings(Roster.decode(old)),/Named variant/);
+});
+
+test("BBGM 368–369 · campaign sizes, point ceilings, old custom limits and restored skirmish purchases",()=>{
+ assert.deepEqual(Object.keys(Campaign.sizes),["300","750","1000","1250"]);
+ const raw=campaignFleet("gothic","Lunar",{"Solar Admiral (Ld 10)":1,"+2 re-rolls":1});
+ raw.entries.push({...structuredClone(raw.entries[0]),id:Roster.uuid()});
+ for(const budget of [300,750,1000,1250,1510]){
+  raw.budget=budget;
+  const before=structuredClone(raw),r=Roster.decode(raw);
+  assert.deepEqual(raw,before);
+  assert.equal(r.total,360);
+  assert.equal(r.budget,budget);
+  assert.equal(r.entries.some(e=>e.player),budget>=1250);
+  assert.equal(/Select a limit/.test(warnings(r)),budget===1510);
+  assert.equal(r.total>budget,budget===300);
+  if(budget===300)assert.match(warnings(r),/60/);
+  const copy=RosterShare.decode(RosterShare.encode(raw,r));
+  copy.entries.forEach(e=>e.id=Roster.uuid());
+  assert.equal(copy.budget,budget);
+  assert.equal(Roster.decode(copy).total,360);
+  assert.doesNotMatch(Roster.format(raw,r),/Solar Admiral|\+2 re-rolls/);
+  assert.equal(Roster.decode({...copy,campaign:false}).total,810);
+ }
+});
+test("BBGM 369 · Reserve Fleet permits an unsupported Grand Cruiser only in the campaign preset",()=>{
+ for(const a of ["gothic","bastion"]){
+  const r=build(a,["Avenger"],300,{campaign:true});
+  assert.equal(warnings(r),"");
+  assert.equal(r.total,210);
+  assert.equal(Reference.quota(r),"");
+  assert.match(warnings(build(a,["Avenger"],300)),/Grand Cruisers/);
+  assert.match(warnings(build(a,["Avenger"],750,{campaign:true})),/Grand Cruisers/);
+ }
+});
+test("BBGM 369 · Raiding Fleet counts actual escort squadrons, not hulls or visible rows",()=>{
+ const raid=items=>build("gothic",items,750,{campaign:true});
+ const wings=[...numbered(3,"Cobra",1),...numbered(3,"Cobra",2)];
+ assert.equal(warnings(raid(["Lunar",...wings])),"");
+ assert.match(warnings(raid(wings)),/at least one capital ship/);
+ assert.match(warnings(raid(["Lunar",...numbered(6,"Cobra",1)])),/3 escorts · 1 \/ 2/);
+ assert.match(warnings(raid(["Lunar",...numbered(3,"Cobra",1),...numbered(2,"Cobra",2)])),/3 escorts · 1 \/ 2/);
+ assert.equal(raid(["Lunar",...squad(9,"Cobra")]).squadrons.largeEscortUnits,2);
+});
+test("BBGM 368–369 · Patrol and Battlefleet flagships, minimums and raiders",()=>{
+ const patrol=(a,items)=>build(a,items,1000,{campaign:true});
+ assert.match(warnings(patrol("gothic",["Lunar"])),/Battleship or Grand Cruiser/);
+ const navy=patrol("gothic",["Lunar","Lunar","Lunar","Emperor"]);
+ assert.equal(warnings(navy),"");
+ assert.ok(navy.entries[3].flagship);assert.ok(navy.noPlayer);
+ assert.equal(warnings(patrol("xenos",["Blackship"])),"");
+ assert.ok(patrol("dark",["Torture"]).entries[0].player);
+ assert.match(warnings(build("dark",["Torture"],1250,{campaign:true})),/Pure raiding/);
+ const battle=items=>build("gothic",items,1250,{campaign:true});
+ assert.equal(warnings(battle(squad(5,"Lunar"))),"");
+ assert.match(warnings(battle(squad(4,"Lunar"))),/4 \/ 5/);
+ assert.match(warnings(battle(squad(2,"Lunar"))),/3 capital ships/);
+});
+test("BBGM 369 · only awarded officers serve outside the player's flagship",()=>{
+ for(const [a,id,option] of [["gothic","Lunar","Fleet Admiral (Ld 8)"],["black","Carnage","Chaos Lord"],
+    ["black","Carnage","Warmaster (Ld 8)"],["nemesis","Carnage","Renegade Captain"]]){
+  const raw=campaignFleet(a,id,{[option]:1},{budget:750});
+  const base=Roster.decode(raw),ship=base.entries[0];
+  assert.equal(base.total,ship.form.cost);
+  assert.equal(Fleet.q(ship,option),0);
+  raw.entries[0].appeals=[option];
+  const r=Roster.decode(raw);
+  assert.equal(r.total,base.total);
+  assert.match(Roster.composition(r.entries[0],r),/Appeals/);
+  assert.ok(Roster.decode({...raw,campaign:false}).total>base.total);
+ }
+});
+
+test("BBGM 374 · a Fleet Commander Appeal needs an unled Patrol or Raiding Fleet flagship",()=>{
+ const raw=campaignFleet("gothic","Lunar",{"Admiral (Ld 9)":1});
+ raw.entries[0].appeals=["Admiral (Ld 9)"];
+ for(const budget of [300,750,1000,1250]){
+  const r=Roster.decode({...raw,budget});
+  assert.equal(r.total,180);
+  assert.equal(warnings(r).includes("p. 374"),budget===300||budget===1250);
+ }
+});
+
+test("Campaign command still applies to the whole fleet without a purchased rank",()=>{
+ const raw=campaignFleet("black","Carnage",{}, {god:"Khorne",renown:6});
+ raw.entries.push(campaignFleet("black","Devastation").entries[0]);
+ raw.entries[0].player=true;
+ const r=Roster.decode(raw);
+ assert.equal(Fleet.commander(r.entries[0]).name,"Exalted Champion of Khorne");
+ assert.ok(r.entries.every(e=>e.khorneFleet));
+ assert.match(warnings(r),/Khorne · no Devastation/);
 });

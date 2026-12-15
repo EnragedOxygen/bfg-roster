@@ -314,8 +314,12 @@ for(const fleet of Object.keys(tables)){
 }
 const q=(e,key)=>e.counts[e.form.options.findIndex(o=>o.name===key)]||Number(!!e.promotion?.grants.includes(key));
 const selected=(e,group)=>e.form.options.find((o,i)=>o.group===group&&e.counts[i]);
-const commander=e=>selected(e,"Commander")||(q(e,"Lead main fleet")?selected(e,"Detachment commander"):undefined);
+// The player's Renown rank still leads the fleet after paid ranks are removed.
+const commander=e=>selected(e,"Commander")||(q(e,"Lead main fleet")?selected(e,"Detachment commander"):undefined)||
+  (e.promotion?{name:e.promotion.title}:undefined);
 const cap=h=>"BGHCL".includes(h.type);
+const isCapital=e=>cap(e.form)||e.form.id==="Conveyor";
+const colossal=e=>["Hulk","Fortress"].includes(e.form.id);
 const commandPrices={
  navy:"Fleet Admiral (Ld 8):50|Admiral (Ld 9):100|Solar Admiral (Ld 10):150",
  mechanicus:"Archmagos Explorator (Ld 8):50|Archmagos Veneratus (Ld 9):100",
@@ -624,13 +628,8 @@ function checkShip(e,r){
  const {id,fleet:a,options}=e.form, cmd=commander(e), err=[];
  const has=k=>q(e,k)>0;
  const requires=(cond,text)=>{if(!cond)err.push(text);};
- const rr=e.promotion?undefined:selected(e,"Re-rolls");
+ const rr=selected(e,"Re-rolls");
  if(r.campaign){
-  for(const [i,o] of options.entries()){
-   if(!e.counts[i]||Campaign.awarded(e,o.name)||Campaign.included(e,o))continue;
-   if(Campaign.mainOption(o)||["Chaos Lord","Renegade Captain","Space Marine Captain"].includes(o.name))
-    err.push(o.name+" · "+tr("только через Appeals (стр. 369).","only via Appeals (p. 369)."));
-  }
   if(e.promotion&&["Chaos Lord","Renegade Captain","Space Marine Captain"].some(has))err.push("One officer per ship.");
   const mark=selected(e,"Mark")?.name;
   if(mark&&Campaign.gods.includes(e.promotion?.path)&&e.promotion.path!==mark&&!Campaign.awarded(e,mark))
@@ -763,12 +762,18 @@ function validate(r) {
  if(!all.length)return [];
     // Preserve roster order for ties, including after sharing or importing.
     const highest=ships=>ships.reduce((first,e)=>!first||actual(e)>actual(first)?e:first,null);
-    const flagshipChoice=all.find(e=>e.player)||all.find(e=>q(e,"Sepulchre")||q(e,"Main Pirate Captain"))||
+    const patrolFlag=r.campaign&&budget===1000&&highest(all.filter(e=>
+      ("BG".includes(e.form.type)&&!q(e,"Ghostship")&&!q(e,"Daemonship"))||
+      (a==="xenos"&&e.form.id==="Blackship")));
+    const flagshipChoice=all.find(e=>e.player)||patrolFlag||all.find(e=>q(e,"Sepulchre")||q(e,"Main Pirate Captain"))||
       highest(cmds)||highest(all.filter(e=>!q(e,"Ghostship")&&e.form.id!=="Fortress"&&!q(e,"Daemonship")));
     if(flagshipChoice)flagshipChoice.flagship=true;
     const lance=distinct(all.filter(usesLance).map(e=>selected(e,"Xenolance roll")?.name).filter(Boolean));
     check(lance.length<=1,"Xenos Vessels · one shared Xenolance roll (p. 182).");
     if(lance.length===1)for(const e of all)if(usesLance(e))e.xenolance=lance[0];
+    // The starting Reserve Fleet may contain any ships (p. 369). Ship,
+    // squadron and points checks remain independent of fleet composition.
+    if(Campaign.reserve(r))return out;
  if(!["harvest","hive","vanguard"].includes(a)){
   const required=["black","legion"].includes(a)?1:mechanicus?Number(budget>=1000):a==="clanz"?part(500):a==="waaagh"?Number(budget>=500):Number(budget>750);
   const allowed=ork.includes(a)?part(500):a==="pirates"?Math.min(3,part(500)):1;
@@ -1005,7 +1010,7 @@ function composition(e,r,framed=false){
   if(framed&&(o.escort||["Skwadron","Squadron","Combined Squadron"].includes(o.name)))return [];
   if(!v||o.name==="Carrier"||o.name==="Random Navy Crew Skill"&&e.crewShared)return [];
   if((e.promotion||e.officerAward)&&(o.group==="Commander"||o.group==="Detachment commander"||o.name==="Lead main fleet"))return [];
-  if(e.promotion&&(Campaign.reRoll(o)||e.promotion.grants.includes(o.name)))return [];
+  if(e.promotion?.grants.includes(o.name))return [];
   return ["Skwadron","Squadron","Combined Squadron"].includes(o.name)?[o.name+" "+v]:[(v===1?"":v+" × ")+o.name+(Campaign.awarded(e,o.name)?" (Appeals)":"")];
  });
  if(e.form.id==="Flame")options.push("Aspect Warrior Fighting Crew · included");
@@ -1044,5 +1049,5 @@ for(const [id,forms] of Object.entries(fleets)){
  }
  registerArmy(id,{sections,composition,validate,prepare:r=>Squadrons.prepare(r),reminders:r=>Squadrons.reminders(r)});
 }
-return {quotas,traderSlots,tauDemiurg,supportCruiser,avengerPair,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
+return {isCapital,colossal,quotas,traderSlots,tauDemiurg,supportCruiser,avengerPair,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
 })();

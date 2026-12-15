@@ -322,7 +322,10 @@ const Squadrons=(()=>{
      else assign(r,members,"a",++autoSquad,true);
     }
     // Count the actual auto partitions, not the number of hulls or visible rows.
-    if(ok&&!loneCargo&&members.length&&!members.some(e=>e.combined)&&kind(members[0])!=="Transport")state.escortUnits++;
+    if(ok&&!loneCargo&&members.length&&!members.some(e=>e.combined)&&kind(members[0])!=="Transport"){
+     state.escortUnits++;
+     if(members.length>=3)state.largeEscortUnits++;
+    }
     if(orks){
           const leaders=members.filter(commander);
           check(leaders.length<=1,label+"one Warlord per escort squadron.");
@@ -425,7 +428,11 @@ const Squadrons=(()=>{
    break;
   }
   check(!dhows.length&&!orcas.length&&!wardens.length,"Gravitic hooks · no valid assignment. Dhows require a separate carrier (pp. 307, 313–314).");
-  r.squadrons.escortUnits+=new Set(craft.filter(e=>e.carrier&&byNumber.has(e.carrier)).map(e=>sq(e)?"s"+sq(e):"c"+e.carrier)).size;
+  const squadrons=groupBy(craft.filter(e=>e.carrier&&byNumber.has(e.carrier)),e=>sq(e)?"s"+sq(e):"c"+e.carrier);
+  for(const members of squadrons.values()){
+   r.squadrons.escortUnits++;
+   if(members.length>=3)r.squadrons.largeEscortUnits++;
+  }
   for(const slot of slots)assign(r,slot.aboard.filter(e=>!sq(e)),"u",slot.id,true);
  for(const slot of slots)check(!different(slot.aboard,sq),"Gravitic hooks · Carrier #"+slot.id+" · one squadron per parent ship.");
   for(const [id,members] of groupBy(craft.filter(sq),sq)){
@@ -438,7 +445,7 @@ const Squadrons=(()=>{
   }
  }
  function prepare(r){
-  r.squadrons={frames:new Map(),autoHooks:0,escortUnits:0,tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
+  r.squadrons={frames:new Map(),autoHooks:0,escortUnits:0,largeEscortUnits:0,tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
   const check=(ok,message)=>{if(!ok)r.messages.push(message);};
   if(["black","legion"].includes(r.army)){
       const leader=r.entries.find(commander);
@@ -487,7 +494,7 @@ const Squadrons=(()=>{
     if(any(e=>e.form.id==="Rok"&&r.army==="clanz"))notes.push("Rok Squadron · Use groups of one to four under the same Warlord (p. 287).");
     if(any(e=>e.form.mode==="demi"))notes.push("Demiurg · No fleet commander, fleet re-rolls or mixed squadrons (p. 310).");
     if(r.army==="traders"&&any(e=>["reserve","merc"].includes(e.form.mode)))notes.push("Veteran Rogue Trader re-rolls exclude reserves and allies (p. 186).");
-    if(r.army==="pirates")notes.push("Pirate Captains · One re-roll each plus purchases. Use at most one per captain per turn. Xenos freebooters cannot use them (p. 188).");
+    if(r.army==="pirates"&&!r.campaign)notes.push("Pirate Captains · One re-roll each plus purchases. Use at most one per captain per turn. Xenos freebooters cannot use them (p. 188).");
     if(any(e=>Fleet.usesLance(e)&&!e.xenolance))notes.push("Xenolance · Roll D6 once for all Xenos Vessels in this fleet (p. 182).");
     if(has("Random Xenotech"))notes.push("Random Xenotech · Roll D6 per upgraded Rogue Trader cruiser (p. 178).");
     if(has("Xeno Gravhooks"))notes.push("Xeno Gravhooks · Up to two special escorts in the Combined Squadron, including at most one Defence Monitor. Replace normal movement rules with Speed 25cm and 90° turns (p. 165).");

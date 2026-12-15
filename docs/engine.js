@@ -26,7 +26,7 @@ const Roster = (() => {
     return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
   }
   function create(army, title = "", budget = 1250) {
-    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, tournamentRules: true, entries: []};
+    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
   }
   function add(raw, section, form) {
     const choices = options(form).map((opt, i) => [opt.name, startingQuantity(opt), i]);
@@ -137,6 +137,7 @@ const Roster = (() => {
       const entries = roster.entries.map(e => e.form.countsAs ? {...e, section:e.form.countsAs} : e);
       roster.messages.push(...army.validate({...roster, entries}, army).map(catalogueText));
     }
+    if(roster.campaign)Campaign.checkFleet(roster);
     if(raw.tournamentRules)roster.tournament=Tournament.inspect(roster);
     const scenarioNotes=Scenarios.apply(roster,raw.scenario);
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));

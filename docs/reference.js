@@ -4,6 +4,7 @@ const Reference=(()=>{
  const names=()=>({B:tr("Линкоры","Battleships"),C:tr("Крейсеры","Cruisers"),E:tr("Эскорты","Escorts")});
  const tau=r=>["commerce","protection"].includes(r.army);
  function quotaRows(r){
+  if(Campaign.reserve(r))return [];
   const rows=quotas(r).map(v=>({label:names()[v.code],support:v.support,n:v.n,free:v.free,over:v.spent>v.support,
     marine:v.mixed?Math.floor(Math.max(v.support-v.spent,0)/2):null}));
   if(tau(r)){
@@ -172,6 +173,7 @@ const Reference=(()=>{
   return rows;
  }
  function restrictions(f,r,esc){
+  if(Campaign.reserve(r))return '<span class="purchase-note">Reserve Fleet · '+tr("Можно брать любые корабли без Support.","Any ships, no Support required.")+' BBGM 369</span>';
   const code="GHCL".includes(f.type)?"C":f.type;
   const hints=[],a=r.army;
   const extra={

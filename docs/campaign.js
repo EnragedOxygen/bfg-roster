@@ -3,6 +3,52 @@
 // BBGM pp. 369, 373–374, 378–381. Derive benefits from the current rank on
 // every decode. Never write them into the purchased loadout or shared counts.
 const Campaign=(()=>{
+  // Starting fleets, pp. 368–369. The points limit identifies the fleet in
+  // both legacy JSON and short links, so there is no second value to sync.
+  const sizes={300:"Reserve Fleet",750:"Raiding Fleet",1000:"Patrol Fleet",1250:"Battlefleet"};
+  const pureRaiders=["pirates","corsairs","dark","harvest","vanguard"];
+  const canLead=(army,budget)=>budget===1250?!pureRaiders.includes(army):
+    budget===1000?pureRaiders.includes(army)||["nemesis","clanz","protection"].includes(army):!sizes[budget];
+  const reserve=r=>r.campaign&&r.budget===300;
+  const heavy=f=>"BG".includes(f.type);
+  const canRequestCommander=(r,e)=>[750,1000].includes(r.budget)&&e.flagship&&
+    !r.entries.some(ship=>ship.player||ship!==e&&ship.officerAward);
+  function checkFleet(r){
+    const type=sizes[r.budget];
+    const issue=msg=>r.messages.push((type||tr("Кампания","Campaign"))+" · BBGM 369 · "+msg);
+    if(!type){
+      issue(tr("Выберите лимит в настройках — 300, 750, 1 000 или 1 250 очков.","Select a limit in settings — 300, 750, 1,000 or 1,250 pts."));
+      return;
+    }
+    for(const e of r.entries)if(e.officerAward&&!e.inquisitorAward&&!canRequestCommander(r,e))
+      e.messages.push(tr("Fleet Commander через Appeals доступен флагману Patrol Fleet или Raiding Fleet без командующего (стр. 374).",
+        "Appeals · Fleet Commander requires a Patrol or Raiding Fleet flagship without a commander (p. 374)."));
+    if(reserve(r))return;
+    if(r.budget===1250&&pureRaiders.includes(r.army))issue(tr("У чисто рейдерских фракций нет Battlefleet.","Pure raiding factions have no Battlefleet."));
+    if(!r.entries.length)return;
+    const capital=r.entries.filter(Fleet.isCapital).length;
+    const colossal=r.entries.some(Fleet.colossal);
+    if(r.budget===1250){
+      const units=capital+r.squadrons.escortUnits;
+      if(units<5)issue(tr("Крупные корабли и эскадры эскортов","Capital ships and escort squadrons")+" · "+units+" / 5");
+      if(capital<3&&!colossal)issue(tr("Нужно 3 крупных корабля или 1 Colossal Unit.","Requires 3 capital ships or 1 Colossal Unit."));
+      return;
+    }
+    if(colossal)issue(tr("Colossal Units запрещены.","No Colossal Units allowed."));
+    if(r.budget===750){
+      if(!capital)issue(tr("Нужен хотя бы один крупный корабль.","Requires at least one capital ship."));
+      const n=r.squadrons.largeEscortUnits;
+      if(n<2)issue(tr("Эскадры из 3 и более эскортов","Squadrons of at least 3 escorts")+" · "+n+" / 2");
+    }else{
+      const flag=r.entries.find(e=>e.flagship);
+      const hasHeavy=Fleet.fleets[r.army].some(f=>f.mode==="native"&&heavy(f));
+      const fallback=flag&&!hasHeavy&&Fleet.isCapital(flag)&&
+        (r.army!=="xenos"||flag.form.id==="Blackship")&&(r.army!=="dark"||flag.form.id==="Torture");
+      if(!flag||!heavy(flag.form)&&!fallback)
+        issue(hasHeavy?tr("Флагманом должен быть линкор или гранд-крейсер.","Flagship must be a Battleship or Grand Cruiser."):
+          tr("Выберите лучший крупный корабль списка или линкор либо гранд-крейсер из резерва.","Use the best capital ship in the list or a reserve Battleship or Grand Cruiser as flagship."));
+    }
+  }
   const gods=["Khorne","Tzeentch","Slaanesh","Nurgle"];
   const chaos=a=>a==="black"||a==="legion";
   const tables={
@@ -92,10 +138,12 @@ const Campaign=(()=>{
     const p=r.promotion;
     const desc=r.invalidPlayer?tr("Проверьте флагман игрока","Check player flagship"):r.noPlayer?tr("Без флагмана игрока","Player flagship absent"):
       p?summary(p):tr("В BBGM нет таблицы продвижения для этого флота.","No BBGM promotion table for this fleet.");
-    return "Renown "+r.renown+" · "+desc;
+    return (sizes[r.budget]?sizes[r.budget]+" · ":"")+"Renown "+r.renown+" · "+desc;
   }
   const mainOption=o=>(o.group==="Commander"&&o.name!=="Abaddon")||o.name==="Lead main fleet";
   const reRoll=o=>["Re-rolls","Fleet re-rolls"].includes(o.group);
+  const officer=o=>o.group==="Commander"||o.group==="Allied commander"||
+    ["Lead main fleet","Chaos Lord","Renegade Captain","Space Marine Captain","Veteran Rogue Trader"].includes(o.name);
   // Only awardable upgrades already represented in the catalogue. An Appeal
   // is recorded after resolution, not spent out of this turn's allowance.
   const prizes=new Set(["Chaos Lord","Renegade Captain","Space Marine Captain","Veteran Rogue Trader",
@@ -107,7 +155,7 @@ const Campaign=(()=>{
       o.group==="Gubbins"||prizes.has(o.name));
   }
   function possible(e){
-    return !Fleet.q(e,"Ghostship")&&!Fleet.q(e,"Daemonship")&&Fleet.commander(e)?.name!=="Abaddon"&&
+    return !Fleet.q(e,"Ghostship")&&!Fleet.q(e,"Daemonship")&&
       (e.form.options.some(mainOption)&&e.form.mode!=="het"||Fleet.q(e,"Lead main fleet")||
        e.form.fleet==="harvest"&&"BGHCL".includes(e.form.type));
   }
@@ -128,14 +176,15 @@ const Campaign=(()=>{
     if(!Number.isSafeInteger(n)||n<1||raw.god!==undefined&&(!chaos(r.army)||!gods.includes(raw.god))||
        raw.noPlayer!==undefined&&typeof raw.noPlayer!=="boolean"||raw.entries.filter(e=>e.player).length>1)throw invalid();
     if(!r.campaign)return;
-    r.renown=n;r.noPlayer=!!raw.noPlayer;
+    r.renown=n;r.noPlayer=!!raw.noPlayer||!canLead(r.army,r.budget);
     const index=raw.entries.findIndex(e=>e.player);
     const candidates=r.entries.filter(e=>possible(e)&&!e.form.options.some(o=>mainOption(o)&&awarded(e,o.name)));
     const best=list=>list.reduce((a,b)=>!a||b.form.cost>a.form.cost?b:a,null);
-    const unoccupied=candidates.filter(e=>!["Chaos Lord","Renegade Captain","Space Marine Captain"].some(k=>Fleet.q(e,k)));
+    const unoccupied=candidates.filter(e=>!["Chaos Lord","Renegade Captain","Space Marine Captain"].some(k=>awarded(e,k)));
     const flag=r.noPlayer?null:index>=0?r.entries[index]:
       candidates.find(e=>Fleet.q(e,"Sepulchre")||Fleet.q(e,"Main Pirate Captain"))||
-      best(candidates.filter(Fleet.commander))||best(unoccupied.filter(e=>e.form.type!=="E"))||best(unoccupied);
+      (r.budget===1000&&best(unoccupied.filter(e=>heavy(e.form))))||
+      best(unoccupied.filter(Fleet.commander))||best(unoccupied.filter(e=>e.form.type!=="E"))||best(unoccupied);
     if(flag&&!candidates.includes(flag)){
       r.invalidPlayer=true;
       r.messages.push(tr("Проверьте назначение флагмана игрока в настройках.","Check the player flagship in settings."));
@@ -152,6 +201,14 @@ const Campaign=(()=>{
       if(p?.path==="Tzeentch"&&n>=21)p.extras.push("+1 re-roll");
     }
     for(const e of r.entries){
+      // Keep skirmish purchases for editing, sharing and switching back. Only
+      // the player's command role and officers received via Appeals are active.
+      e.savedCounts=e.counts;
+      e.counts=e.form.options.map((o,i)=>{
+        if(reRoll(o)||o.name==="Main Pirate Captain"&&!e.player)return 0;
+        if(!officer(o)||awarded(e,o.name))return e.savedCounts[i];
+        return e.player&&mainOption(o)&&(o.name.startsWith("Hereticus")||o.name==="Lead main fleet"||o.name==="Pirate Captain")?e.savedCounts[i]:0;
+      });
       const inq=e.appeals?.some(name=>name.startsWith("Hereticus")||name==="Lead main fleet");
       if(e.form.options.some(o=>mainOption(o)&&awarded(e,o.name))){
         e.officerAward=inq?"Inquisitor · Ld 9":"Fleet Commander · Ld +1 · 1 re-roll";
@@ -184,12 +241,12 @@ const Campaign=(()=>{
   }
   function charge(e,o,qty,cost){
     if(cost<=0)return cost;
-    if(included(e,o)||awarded(e,o.name))return 0;
+    if(officer(o)||reRoll(o)||included(e,o)||awarded(e,o.name))return 0;
     if(o.retinue&&e.retinue){
       const free=e.retinue.get(o.name)||0;
       return cost-Math.min(qty,free)*o.cost;
     }
     return cost;
   }
-  return {gods,chaos,rank,summary,details,eligible,extraRolls,openSlot,possible,checked,prepare,awarded,included,reRoll,charge,mainOption};
+  return {sizes,canLead,canRequestCommander,reserve,checkFleet,officer,gods,chaos,rank,summary,details,eligible,extraRolls,openSlot,possible,checked,prepare,awarded,included,reRoll,charge,mainOption};
 })();
