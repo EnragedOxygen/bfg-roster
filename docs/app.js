@@ -167,7 +167,7 @@
     $("faction").textContent = group + " · BBGM";
     $("army-name").textContent = name;
     $("army-source").href = info.url;
-    $("edition").textContent = info.date + " · Skirmish";
+    $("edition").textContent = info.date + " · " + (roster.campaign ? tr("Кампания","Campaign") : "Skirmish");
     const tabs=document.querySelector(".fleet-filter");
     const available=new Set(army.sections.flatMap(section=>section.forms.map(catalogType)));
     tabs.hidden=available.size<2;

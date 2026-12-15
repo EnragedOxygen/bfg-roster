@@ -1163,6 +1163,8 @@ test("Appeals · no hull or unrelated option discounts, grouping, reports, JSON 
   assert.deepEqual(saved.scenario,raw.scenario);assert.equal(saved.god,"Khorne");
   assert.deepEqual(copy.entries.map(e=>e.appeals),r.entries.map(e=>e.appeals));
   const prefs=RosterReport.defaults,html=RosterReport.html(RosterReport.build(saved,copy,prefs),prefs);
+  assert.match(Roster.format(saved,copy),/BBGM · Campaign/);
+  assert.doesNotMatch(Roster.format(saved,copy),/Skirmish/);
   for(const output of [html,Roster.format(saved,copy)]){
    assert.match(output,/Renown 27/);assert.match(output,/Chaos Lord \(Appeals\)/);
   }
