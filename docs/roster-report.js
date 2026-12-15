@@ -47,6 +47,7 @@ const RosterReport = (() => {
     const price = total => withCosts ? " — "+points(total) : "";
     line("h1",Roster.displayTitle(raw));
     line("p",info.title+" · "+info.date);
+  line("small",Tournament.title(roster));
     if (withCosts) line("p",roster.total+" / "+points(raw.budget));
     const sections = new Map();
     for (const [i,copies] of roster.groups.entries()) {

@@ -271,3 +271,29 @@ dialog::backdrop{background:#1420249c}
 
 .fleet-filter{display:flex;flex-wrap:wrap;gap:6px;margin:-3px 20px 16px}.fleet-filter button{background:#f8faf8;color:#284f47;border:1px solid #d5dfd9;padding:6px 11px;font-size:.81rem;border-radius:4px;font-weight:600}.fleet-filter button[aria-pressed=true]{color:white;background:#29594d;border-color:#29594d}.fleet-filter button:hover{border-color:#29594d}.fleet-filter[hidden],.fleet-filter button[hidden]{display:none}.purchase-note{display:block;color:#385751;padding:9px 10px;border-left:3px solid #b98650;background:#f4f3ea;margin-top:8px;font-size:.8rem;line-height:1.55}.memo section a{display:inline-block;margin-top:6px}
 @media(max-width:720px){.fleet-filter{margin:0 12px 12px;gap:4px}.fleet-filter button{font-size:.77rem;padding:6px 8px}}
+
+/* Fleet modes and the tournament summary */
+.game-modes{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:5px}
+.game-modes legend,.game-modes label{font-weight:700;font-size:.92rem}
+.game-modes label{display:flex;align-items:center;gap:8px;cursor:pointer}
+.game-modes input{width:17px;height:17px;accent-color:#28594b;margin:0}
+.game-modes p{margin:4px 0 14px 25px;font-size:.82rem;line-height:1.45;color:#52686a}
+.game-modes p:last-child{margin-bottom:0}
+.mode-summary{padding:0 20px 10px;color:#52686a;font-size:.82rem;font-weight:650}
+.tourney summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.tourney summary:before{content:"▸"}.tourney[open] summary:before{content:"▾"}
+.tourney summary span{margin-left:auto;white-space:nowrap}
+.tournament-grid,.lance-arcs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;font-size:.76rem}
+.tournament-grid>div,.lance-arcs>div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:4px 0;border-bottom:1px solid var(--line)}
+.tournament-grid>div:last-child:nth-child(odd){grid-column:1/-1}
+.tourney b{white-space:nowrap;font-variant-numeric:tabular-nums}
+.lance-title{padding-top:8px;font-size:.76rem;font-weight:700}
+.lance-arcs{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+.lance-arcs>div{flex-direction:column;gap:0;background:#edf2ef;padding:4px 1px;text-align:center;border-radius:3px}
+.escort-fields{display:flex;flex-wrap:wrap;gap:6px 12px}
+.escort-fields .field{flex:1 1 124px;margin:0 0 8px;min-width:0}
+.squad-links{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.squad-links button.secondary{padding:6px 10px;font-size:.83rem}
+.squad-links button[aria-pressed=true]{background:#28594b;border-color:#28594b;color:white}
+#escort-total{font-variant-numeric:tabular-nums}
+@media(max-width:420px){.tournament-grid{gap:0 10px}.tournament-grid,.lance-arcs{font-size:.72rem}.tourney{padding-bottom:8px}}

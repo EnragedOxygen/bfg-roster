@@ -449,7 +449,7 @@ const RosterShare = (() => {
     return name;
   }
   function encode(raw,roster) {
-    const mask=0;
+    const mask=(raw.noTournament?1:0)|(raw.campaign?2:0);
     const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),mask];
     if(raw.scenario)header.push(encodeText(JSON.stringify(raw.scenario)));
     const rows=[header.join(".")], seen=new Map();
@@ -484,6 +484,8 @@ const RosterShare = (() => {
     const [army,budget,revision,title,mask]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
       entries:[]};
+    if(mask&1)item.noTournament=true;
+    if(mask&2)item.campaign=true;
     if(fields.length===6)item.scenario=JSON.parse(decodeText(fields[5]));
     for (const row of rows) {
       if (!row.includes(".")) {

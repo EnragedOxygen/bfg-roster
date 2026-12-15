@@ -30,6 +30,16 @@ const Roster = (() => {
     raw.entries.push(entry);
     return entry;
   }
+  function addEscorts(raw, form, count, choices={}) {
+    if(form.type!=="E" || form.fleet!==raw.army || !number(count) || count<1 || raw.entries.length+count>3000)
+      throw new Error(tr("Проверьте количество эскортов.","Check escort quantity."));
+    // Keep individual IDs and choices, so regrouping and removing one ship still work.
+    return Array.from({length:count},()=>{
+      const item=add(raw,form.section,form);
+      for(const choice of item.choices)if(Object.hasOwn(choices,choice[0]))choice[1]=choices[choice[0]];
+      return item;
+    });
+  }
   function entryCost(entry, roster) {
     const form = entry.form;
     return form.costFn ? form.costFn(entry, roster) : options(form).reduce(
@@ -44,7 +54,10 @@ const Roster = (() => {
     if (typeof raw.title !== "string" || raw.title.length > 200 || !number(raw.budget) || raw.budget < 1 ||
         !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error(t("Проверьте название, лимит очков и состав ростера."));
     const ids = new Set();
-    const roster = {army: raw.army, budget: raw.budget, entries: [], messages: [], total: 0};
+    for (const key of ["noTournament","campaign"]) {
+      if (raw[key] !== undefined && typeof raw[key] !== "boolean") throw new Error(tr("Некорректный режим игры.","Invalid game mode."));
+    }
+    const roster = {army: raw.army, budget: raw.budget, noTournament:!!raw.noTournament, campaign:!!raw.campaign, entries: [], messages: [], total: 0};
     const sections = ARMIES.get(raw.army).sections;
     for (const item of raw.entries) {
       const section = sections.find(s=>s.name===item.section);
@@ -116,13 +129,14 @@ const Roster = (() => {
       const entries = roster.entries.map(e => e.form.countsAs ? {...e, section:e.form.countsAs} : e);
       roster.messages.push(...army.validate({...roster, entries}, army).map(catalogueText));
     }
+    if(!roster.noTournament)roster.tournament=Tournament.inspect(roster);
     const scenarioNotes=Scenarios.apply(roster,raw.scenario);
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));
     const groups = new Map();
     // List validation and serialization use the purchases. The roster and reports use activations.
     roster.activations = roster.entries.flatMap(e=>e.form.activations?.(e) ?? [e]);
-    roster.reminders = [...scenarioNotes,...(army.reminders?.(roster) ?? [])];
+    roster.reminders = [...scenarioNotes,...(army.reminders?.(roster) ?? []),...(roster.tournament?.notes||[])];
     roster.pool = army.pool?.(roster) || "";
     for (const entry of roster.activations) {
       const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined, entry.flagship, entry.gubbins, entry.xenolance]);
@@ -150,7 +164,7 @@ const Roster = (() => {
   }
   function format(raw, roster) {
     const info = ARMY_INDEX[raw.army];
-    const lines = [displayTitle(raw), info.title, roster.total + " / " + raw.budget + t(" очк."), ""];
+    const lines = [displayTitle(raw), info.title, Tournament.title(roster), roster.total + " / " + raw.budget + t(" очк."), ""];
     for (const [i, copies] of roster.groups.entries()) {
       const entry = copies[0];
       lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
@@ -165,5 +179,5 @@ const Roster = (() => {
     for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
   }
-  return {displayTitle, create, add, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
+  return {displayTitle, create, add, addEscorts, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
 })();

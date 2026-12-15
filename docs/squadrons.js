@@ -195,6 +195,7 @@ const Squadrons=(()=>{
      const prices=ships.map(e=>e.form.cost+e.form.options.reduce((s,o,i)=>s+Roster.optionCost(o,e.counts[i],e,r),0));
      const value=prices.reduce((sum,cost)=>sum+cost,0);
      const needed=id?1:xenoMinimum(prices);
+     if(needed<=max)min=Math.max(min,needed);
      state.xenosCount+=needed;
      check(value<=150*needed&&needed<=max,label+"Xenos squadron · ≤ 150 pts (p. 188).");
       }else if(ok)state.pirateCount+=max;
@@ -210,6 +211,8 @@ const Squadrons=(()=>{
    for(let i=0;i<min;i++){
     const end=id?size:Math.min(start+hi,size-(min-i-1)*lo);
     const members=ships.slice(start,end);
+    // Count the actual auto partitions, not the number of hulls or visible rows.
+    if(ok&&!loneCargo&&members.length&&!members.some(e=>e.combined)&&kind(members[0])!=="Transport")state.escortUnits++;
     if(orks){
           const leaders=members.filter(commander);
           check(leaders.length<=1,label+"one Warlord per escort squadron.");
@@ -312,6 +315,7 @@ const Squadrons=(()=>{
    break;
   }
   check(!dhows.length&&!orcas.length&&!wardens.length,"Gravitic hooks · no valid assignment. Dhows require a separate carrier (pp. 307, 313–314).");
+  r.squadrons.escortUnits+=new Set(craft.filter(e=>e.carrier&&byNumber.has(e.carrier)).map(e=>sq(e)?"s"+sq(e):"c"+e.carrier)).size;
   for(const slot of slots)check(!different(slot.aboard,sq),"Gravitic hooks · Carrier #"+slot.id+" · one squadron per parent ship.");
   for(const [id,members] of groupBy(craft.filter(sq),sq)){
    const parents=[...new Set(members.map(e=>byNumber.get(e.carrier)?.host).filter(Boolean))];
@@ -322,7 +326,7 @@ const Squadrons=(()=>{
   }
  }
  function prepare(r){
-  r.squadrons={tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
+  r.squadrons={escortUnits:0,tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
   const check=(ok,message)=>{if(!ok)r.messages.push(message);};
   if(["black","legion"].includes(r.army)){
       const leader=r.entries.find(commander);
