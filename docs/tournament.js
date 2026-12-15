@@ -59,8 +59,9 @@ const Tournament=(()=>{
   function refits(e){
     // Optional refits explicitly identified as such in ship/upgrade entries.
     // Innate ship abilities and mandatory equipment remain in the base profile.
+    // Group ruling: the +15 pt shield is a class option for both Strike
+    // and Repulsive (pp. 157, 203), despite the word "Refit" on p. 157.
     const options=["Targeting Matrix","Extra turrets","Fleet Matrix Relay","Imperial Navy Refit","Refit · S6 torpedoes","Magos"];
-    if(e.form.id==="Strike")options.push("Additional shield");
     if(e.form.race==="DE")options.push("Mimic Engine");
     return options.filter(name=>q(e,name));
   }

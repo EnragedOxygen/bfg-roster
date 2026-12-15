@@ -1034,8 +1034,27 @@ test("BBGM 415 §§2.7–2.8,2.11–2.12 · fitted launch bays, refits, mines an
   assert.doesNotMatch(warnings(nine),/§2.8/);
   assert.match(nine.reminders.join(" "),/8 Attack Craft/);
   assert.equal(tour("crusade",[ship("Strike",{"Prow torpedoes":1})]).tournament.bays,0);
-  assert.match(warnings(tour("crusade",[ship("Strike",{"Additional shield":1})])),/§2.11/);
+  assert.match(warnings(tour("gothic",[ship("Mars",{"Targeting Matrix":1})])),/§2\.11.*Targeting Matrix/);
   assert.doesNotMatch(warnings(tour("gothic",[ship("Dictator",{"Torpedo bombers":1}),ship("Lunar",{"Special torpedoes":1})])),/§2.11/);
+});
+test("Group ruling · Strike Cruiser and Repulsive class shields are legal under §2.11",()=>{
+ const shield={"Additional shield":1};
+ for(const [a,mode] of [["armageddon","native"],["crusade","native"],["dominion","native"],
+    ["xenos","native"],["calixis","marine"],["mechanicus","marine"],["traders","reserve"]]){
+  const r=tour(a,[ship("Strike",shield,mode)]),e=r.entries[0];
+  assert.equal(e.total,160,a);
+  assert.equal(Reference.stats(e)[3],"2",a);
+  assert.doesNotMatch(warnings(r),/§2\.11|Additional shield/,a);
+ }
+ const fleet=tour("crusade",[ship("Strike",{...shield,"Master of the Fleet (Ld 10)":1}),
+  ...squad(3,"Strike",shield),...numbered(4,"Gladius",1),...numbered(4,"Gladius",2),...numbered(4,"Nova",3)]);
+ assert.equal(fleet.total,1250);
+ assert.equal(warnings(fleet),"");
+ const reserve=tour("traders",[ship("Repulsive",shield,"reserve")]);
+ assert.equal(reserve.entries[0].total,245);
+ assert.equal(Reference.stats(reserve.entries[0])[3],"3");
+ assert.doesNotMatch(warnings(reserve),/§2\.11/);
+ assert.ok(!find("pirates","Strike").options.some(o=>o.name==="Additional shield"));
 });
 test("BBGM 415 §2.9 · 60cm lances include dorsal strength in each arc",()=>{
   const inRange=tour("black",["Hades","Murder","Devastation"]);
