@@ -4,7 +4,8 @@ const assert=require("node:assert/strict");
 const test=require("node:test");
 const find=(a,id,m)=>Fleet.fleets[a].find(f=>f.id===id&&(!m||m===f.mode));
 function build(a,items,budget=750,mode={}){
- const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),mode);
+ // Isolate ordinary fleet-list checks unless a case requests tournament rules.
+ const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),{tournamentRules:false},mode);
  for(const spec of items){
   const [id,mode,opts={}]=typeof spec==="string"?[spec]:spec;
   const f=find(a,id,mode);assert.ok(f,[a,id,mode].join("/"));
@@ -937,8 +938,19 @@ test("Group ruling 15 · Planetary Assault uses complete blocks of 1,500 points"
 });
 
 const tour=(a,items,budget=1250,flags={})=>build(a,items,budget,{...flags,tournamentRules:true});
-test("Tournament checks require an explicit opt-in, including older links and JSON",()=>{
+test("New rosters start with tournament checks enabled for every fleet",()=>{
+  for(const a of Object.keys(Fleet.fleets)){
+    const raw=Roster.create(a);
+    assert.equal(raw.tournamentRules,true,a);
+    assert.ok(Roster.decode(raw).tournament,a);
+    delete raw.tournamentRules;
+    assert.equal(Roster.decode(raw).tournament,undefined);
+    assert.ok(Roster.create(a).tournamentRules);
+  }
+});
+test("Saved rosters, older links and JSON retain their tournament settings",()=>{
   const raw=Roster.create("gothic");
+  delete raw.tournamentRules;
   assert.equal(Roster.decode(raw).tournament,undefined);
   assert.equal(Roster.decode({...raw,noTournament:true}).tournament,undefined);
   assert.throws(()=>Roster.decode({...raw,tournamentRules:"false"}),/Invalid game mode/);
@@ -953,7 +965,7 @@ test("Tournament checks require an explicit opt-in, including older links and JS
   }
 });
 test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links and reports",()=>{
-  for(const flags of [{},{tournamentRules:true},{campaign:true},{tournamentRules:true,campaign:true}]){
+  for(const flags of [{tournamentRules:false},{tournamentRules:true},{tournamentRules:false,campaign:true},{tournamentRules:true,campaign:true}]){
     const raw=Object.assign(Roster.create("gothic","Modes",1500),flags);
     const f=find("gothic","Dominator");
     for(let i=0;i<2;i++)Roster.add(raw,f.section,f);
@@ -1054,7 +1066,7 @@ test("Batch escort purchase · common equipment and squadron, independent IDs an
   const raw=Roster.create("dark"),f=find("dark","Corsair");
   const items=Roster.addEscorts(raw,f,3,{Squadron:7,Impaler:1});
   assert.equal(new Set(items.map(x=>x.id)).size,3);
-  assert.equal(Roster.decode({...raw,tournamentRules:true}).tournament.escorts,1);
+  assert.equal(Roster.decode(raw).tournament.escorts,1);
   assert.equal(Roster.decode(raw).total,150);
   items[0].choices.find(c=>c[0]==="Squadron")[1]=8;
   assert.deepEqual(Roster.decode(raw).entries.map(e=>Fleet.q(e,"Squadron")),[8,7,7]);

@@ -22,7 +22,7 @@ const Roster = (() => {
     return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
   }
   function create(army, title = "", budget = 1250) {
-    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
+    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, tournamentRules: true, entries: []};
   }
   function add(raw, section, form) {
     const choices = options(form).map((opt, i) => [opt.name, startingQuantity(opt), i]);
