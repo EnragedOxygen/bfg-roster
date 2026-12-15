@@ -965,9 +965,11 @@ function validate(r) {
  }
  return out;
 }
-function composition(e){
+function composition(e,r,framed=false){
  const options=e.form.options.flatMap((o,i)=>{
   const v=e.counts[i];
+  if(e.combined&&o.name==="Squadron")return [];
+  if(framed&&(o.escort||["Skwadron","Squadron","Combined Squadron"].includes(o.name)))return [];
   if(!v||o.name==="Carrier"||o.name==="Random Navy Crew Skill"&&e.crewShared)return [];
   if((e.promotion||e.officerAward)&&(o.group==="Commander"||o.group==="Detachment commander"||o.name==="Lead main fleet"))return [];
   if(e.promotion&&(Campaign.reRoll(o)||e.promotion.grants.includes(o.name)))return [];
@@ -983,8 +985,8 @@ function composition(e){
     if(e.gubbins)for(const name of e.gubbins)if(!q(e,name))options.push(name+" · shared");
     if(e.carrier)options.push("Carrier #"+e.carrier+(e.parentName?" · "+e.parentName:""));
  if(e.widowmakers&&!q(e,"Widowmakers"))options.push("Widowmakers");
- if(e.combined)options.push("Combined Squadron "+e.combined);
-    if(gravEscorts(e).length&&!q(e,"Combined Squadron"))options.push("Combined Squadron");
+ if(!framed&&e.combined)options.push("Combined Squadron "+e.combined);
+    if(!framed&&gravEscorts(e).length&&!q(e,"Combined Squadron"))options.push("Combined Squadron");
  if(e.inheritedLegion)options.push(e.inheritedLegion+" (Warmaster)");
  if(e.crewShared)options.push("Crew Skill · shared");
  return [native(e)?types[e.form.type]:e.section,...options].join(" · ");

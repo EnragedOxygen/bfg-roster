@@ -229,6 +229,70 @@
         "Support shows ships needed / available. Each ship can support only one other ship.")+'</p>':"")+
       '<p>'+tr("Перед турниром задайте имена кораблям и эскадрам эскортов (§1.3).","Name each ship or escort squadron before the tournament (§1.3).")+'</p></details>';
   }
+  function squadFrame(unit,body){
+    const type=Squadrons.label(unit),title=unit.name||type;
+    const hint=tr("Название эскадры","Squadron name")+" · "+title;
+    return '<section class="squad-frame'+(unit.kind==="k"?' skwadron':'')+'" data-squad="'+unit.key+'" aria-label="'+esc(Squadrons.heading(unit))+'">'+
+      '<div class="squad-bar"><button type="button" class="squad-name" data-act="name-squad" data-id="'+unit.key+'" title="'+esc(hint)+'" aria-label="'+esc(hint)+'">'+
+      '<span><strong>'+esc(title)+'</strong>'+(unit.name?'<small>'+esc(type)+'</small>':'')+'</span>'+
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m14 5 5 5M3 21l5-1L21 7a2 2 0 0 0 0-3l-1-1a2 2 0 0 0-3 0L4 16z"/></svg></button>'+
+      '<span class="squad-total">'+point(unit.total)+'<small>'+tr("Кораблей","Ships")+' · '+unit.size+'</small></span></div>'+body+'</section>';
+  }
+  function squadEditor(key){
+    const unit=roster.squadrons.frames.get(key);
+    if(!unit)return;
+    open("squad",Squadrons.label(unit),'<form id="squad-form"><label class="field">'+tr("Название эскадры","Squadron name")+
+      '<input id="squad-name" maxlength="100" autocomplete="off" value="'+esc(unit.name||"")+'" placeholder="'+esc(Squadrons.label(unit))+'"></label>'+
+      '<p class="subtle">'+tr("Оставьте поле пустым, чтобы убрать название.","Leave this field empty to remove the name.")+'</p>'+
+      '<div class="dialog-actions"><button type="submit" class="primary">'+t("Применить")+'</button>'+
+      '<button type="button" class="secondary" data-act="close">'+tr("Отмена","Cancel")+'</button></div></form>');
+    const input=$("squad-name");
+    $("squad-form").onsubmit=event=>{
+      event.preventDefault();
+      Squadrons.rename(raw,key,input.value);
+      draftChanged();close();
+      document.querySelector('[data-act="name-squad"][data-id="'+key+'"]')?.focus({preventScroll:true});
+    };
+    input.focus();input.select();
+  }
+  function shipRows({i,copies}){
+    const entry=copies.at(-1),framed=!!(entry.squadKey||entry.clanKey);
+    function row(name,details,cost,option){
+      const linked=option!==undefined;
+      const edit=(copies.length>1?t("Настроить одну копию "):t("Настроить "))+name;
+      const remove=(copies.length>1?t("Удалить одну копию "):t("Удалить корабль "))+name;
+      return '<div class="roster-row'+(linked?' linked-escort':'')+'"><span class="row-id">'+(linked?'↳':String(i+1).padStart(2,"0"))+
+        '</span><button class="entry-main" data-act="edit" data-id="'+esc(entry.id)+'" title="'+esc(edit)+'"><span class="form-name">'+esc(name)+
+        '</span><div class="units">'+esc(details)+'</div></button><span class="form-points" title="'+copies.length+' × '+point(cost)+'">'+num(cost*copies.length)+
+        '</span><button class="icon" data-act="edit" data-id="'+esc(entry.id)+'" aria-label="'+esc(edit)+'" title="'+esc(edit)+'">⋯</button>'+
+        '<button type="button" class="icon danger" data-act="remove" data-id="'+esc(entry.id)+'" data-parent-option="'+(option??"")+
+        '" aria-label="'+esc(remove)+'" title="'+esc(remove)+'">×</button></div>';
+    }
+    // Gravhooks are paid inside the Blackship. Split out their cost for display only.
+    let hull=entry.total,attached="";
+    if(framed&&entry.form.id==="Blackship"){
+      entry.form.options.forEach((opt,j)=>{
+        if(!opt.escort||!entry.counts[j])return;
+        const cost=Roster.optionCost(opt,entry.counts[j],entry,roster);
+        hull-=cost;
+        attached+=row(opt.escort.name,opt.group,cost,j);
+      });
+    }
+    return row(Roster.groupName(copies),Roster.composition(entry,roster,framed),hull)+attached;
+  }
+  function fleetRows(){
+    let result="",clan,inner="";
+    for(const block of roster.blocks){
+      if(block.clan!==clan){
+        if(clan)result+=squadFrame(clan,inner);
+        clan=block.clan;inner="";
+      }
+      const rows=block.rows.map(shipRows).join("");
+      const html=block.frame?squadFrame(block.frame,rows):rows;
+      if(clan)inner+=html;else result+=html;
+    }
+    return result+(clan?squadFrame(clan,inner):"");
+  }
   function renderSheet(decoded = Roster.decode(raw)) {
     roster = decoded;
     document.querySelector(".sheet-top h2").textContent = rosterName(raw);
@@ -244,17 +308,7 @@
     if (!roster.entries.length) {
       $("roster-list").innerHTML = '<div class="empty"><div class="empty-mark" aria-hidden="true"></div><strong>' + t("Ростер пока пуст") + '</strong><p>' + t("Выберите корабль в каталоге и нажмите «+».") + '</p></div>';
     } else {
-      $("roster-list").innerHTML = roster.groups.map((copies, i) => {
-        const entry = copies.at(-1);
-        const edit = (copies.length > 1 ? t("Настроить одну копию ") : t("Настроить ")) + entry.name;
-        const remove = (copies.length > 1 ? t("Удалить одну копию ") : t("Удалить корабль ")) + entry.name;
-        return '<div class="roster-row"><span class="row-id">' + String(i+1).padStart(2,"0") +
-          '</span><button class="entry-main" data-act="edit" data-id="' + esc(entry.id) + '" title="' + esc(edit) + '"><span class="form-name">' +
-          esc(Roster.groupName(copies)) + '</span> ' + '<div class="units">' + esc(Roster.composition(entry, roster)) + '</div></button><span class="form-points" title="' +
-          copies.length + ' × ' + point(entry.total) + '">' + num(entry.total * copies.length) + '</span><button class="icon" data-act="edit" data-id="' + esc(entry.id) +
-          '" aria-label="' + esc(edit) + '" title="' + esc(edit) + '">⋯</button><button type="button" class="icon danger" data-act="remove" data-id="' +
-          esc(entry.id) + '" data-parent-option="' + (entry.parentOption ?? "") + '" aria-label="' + esc(remove) + '" title="' + esc(remove) + '">×</button></div>';
-      }).join("") + (roster.pool ? '<p class="group-note">'+esc(roster.pool)+'</p>' : "");
+      $("roster-list").innerHTML = fleetRows() + (roster.pool ? '<p class="group-note">'+esc(roster.pool)+'</p>' : "");
     }
     tournamentPanel(roster);
     $("quota").innerHTML=Reference.quota(roster);
@@ -267,13 +321,13 @@
   }
   function draftChanged() {
     hasEdits = true;
-    if (roster && Fleet.hasPrioress(roster)) {
-      const updated=Roster.decode(raw);
-      if(!Fleet.hasPrioress(updated)) {
-        for(const item of raw.entries)setChoice(item,"Melta Torpedoes",0);
-      } else { renderSheet(updated); return; }
+    let updated=Roster.decode(raw);
+    if(roster&&Fleet.hasPrioress(roster)&&!Fleet.hasPrioress(updated)){
+      for(const item of raw.entries)setChoice(item,"Melta Torpedoes",0);
+      updated=Roster.decode(raw);
     }
-    renderSheet();
+    if(roster)Squadrons.reconcile(raw,roster,updated);
+    renderSheet(updated);
   }
   function armies(newRoster = false) {
     open(newRoster ? "new" : "armies", newRoster ? t("Флот нового ростера") : t("Выбор флота"),
@@ -328,19 +382,18 @@
     if(room<=0){notice(tr("Достигнут лимит в 3 000 записей.","The roster already has 3,000 entries."));return;}
     const clanz=form.options.some(o=>o.name==="Skwadron");
     const groups=new Map(),warlords=new Map();
-    for(const entry of roster.entries){
-      const combined=Fleet.q(entry,"Combined Squadron");
-      if(combined&&!groups.has(combined))groups.set(combined,0);
-      if(entry.form.type!=="E")continue;
-      const number=Fleet.q(entry,"Squadron");
-      if(number){
-        groups.set(number,(groups.get(number)||0)+1);
-        if(clanz)warlords.set(number,Fleet.q(entry,"Skwadron"));
-      }
+    const prefix=Squadrons.gunship({form})?"g":"e";
+    const squadName=n=>roster.squadrons.frames.get(prefix+n)?.name||"";
+    const occupied=new Set();
+    for(const unit of roster.squadrons.frames.values()){
+      if(unit.kind==="e"||unit.kind==="g")occupied.add(unit.no);
+      if(unit.kind===prefix)groups.set(unit.no,unit.size-Number(!!unit.combined));
     }
-    const next=Array.from({length:99},(_,i)=>i+1).find(n=>!groups.has(n));
+    if(clanz)for(const e of roster.entries)if(e.form.type==="E")
+      warlords.set(Fleet.q(e,"Squadron"),Fleet.q(e,"Skwadron"));
+    const next=Array.from({length:99},(_,i)=>i+1).find(n=>!occupied.has(n));
     const numbers=[...groups].sort(([a],[b])=>a-b).map(([n,count])=>
-      '<button type="button" class="secondary" data-sq="'+n+'">№ '+n+' · '+count+'</button>').join("");
+      '<button type="button" class="secondary" data-sq="'+n+'">№ '+n+(squadName(n)?' · '+esc(squadName(n)):'')+' · '+count+'</button>').join("");
     const fits=form.options.filter(o=>o.mountChoice&&o.groupMin===1);
     const field=(id,label,min,max,value)=>'<label class="field">'+label+
       '<input type="number" step="1" inputmode="numeric" id="'+id+'" min="'+min+'" max="'+max+'" required value="'+value+'"></label>';
@@ -352,6 +405,8 @@
       (next?'<button type="button" class="secondary" data-sq="'+next+'">'+tr("Новая","New")+' № '+next+'</button>':"")+numbers+'</div>'+
       '<p class="subtle">'+tr("0 — автоматическая группировка. У существующих эскадр рядом с номером указано число эскортов.",
         "0 groups escorts automatically. Existing squadrons show the number of escorts beside their number.")+'</p>'+
+      '<div id="escort-naming" hidden><label class="field">'+tr("Название эскадры","Squadron name")+
+      '<input id="escort-name" maxlength="100" autocomplete="off"></label></div>'+
       (fits.length?'<label class="field">'+tr("Оснащение для всех","Equipment for all")+
         '<select id="escort-fit"><option value="">'+tr("Выбрать позже","Choose later")+'</option>'+
         fits.map((o,i)=>'<option value="'+i+'">'+esc(o.name)+(o.cost?' · '+signed(o.cost):'')+'</option>').join("")+'</select></label>':"")+
@@ -363,7 +418,11 @@
       $("escort-total").textContent=qty.validity.valid?n+" × "+num(price)+" = "+point(n*price):"—";
       for(const b of batch.querySelectorAll("[data-sq]"))b.setAttribute("aria-pressed",String(Number(b.dataset.sq)===number.valueAsNumber));
     }
+    const typedNames=new Map();
+    $("escort-name").oninput=()=>typedNames.set(number.valueAsNumber,$("escort-name").value);
     function selectSquad(){
+      $("escort-naming").hidden=!number.validity.valid||!number.valueAsNumber;
+      $("escort-name").value=typedNames.get(number.valueAsNumber)??squadName(number.valueAsNumber);
       const warlord=warlords.get(number.valueAsNumber);
       if(warlord)$("escort-clan").value=warlord;
       preview();
@@ -381,6 +440,7 @@
       if(clanz)choices.Skwadron=$("escort-clan").valueAsNumber;
       if(selected)choices[selected.name]=1;
       const added=Roster.addEscorts(raw,form,count,choices);
+      if(choices.Squadron&&typedNames.has(choices.Squadron))Squadrons.rename(raw,prefix+choices.Squadron,typedNames.get(choices.Squadron));
       draftChanged();close();
       if(count===1)editor(added[0].id);
       else notice(t("Добавлено · ")+count+" × "+form.name);
@@ -683,6 +743,7 @@
       if (Roster.options(form).length) editor(item.id);
       else notice(t("Добавлено · ") + form.name);
     }
+    if (act === "name-squad") squadEditor(id);
     if (act === "edit") editor(id);
     if (act === "settings") settings();
     if (act === "plus" || act === "minus") {
@@ -709,7 +770,7 @@
         raw.entries.splice(index,1);
       }
       draftChanged(); close();
-      const buttons = $("roster-list").querySelectorAll('.icon[data-act="remove"]');
+      const buttons = $("roster-list").querySelectorAll('.roster-row:not(.linked-escort) .icon[data-act="remove"]');
       (buttons[row] || buttons[row - 1] || $("save-roster")).focus({preventScroll:true});
     }
     if (act === "remove-roster") {

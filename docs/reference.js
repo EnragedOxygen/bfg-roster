@@ -240,7 +240,10 @@ const Reference=(()=>{
   node.innerHTML='<div class="memo"><a href="'+esc(info.url)+'" target="_blank" rel="noopener">'+esc(info.title)+" · "+esc(info.date)+' ↗</a>'+
    '<p>'+tr("Пороги зависят от лимита очков в настройках ростера. Squadron 0 означает автоматическую группировку эскортов. Крупные корабли с номером 0 действуют отдельно до расстановки.","Thresholds use the game limit set in roster settings. Squadron 0 groups escorts automatically and leaves capital ships independent until deployment.")+'</p>'+
    r.reminders.map(note=>'<p lang="en" translate="no">'+esc(note)+'</p>').join("")+
-   r.groups.map(group=>{const e=group[0];return '<section><strong>'+esc(Roster.groupName(group))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")+
+   r.blocks.map(({clan,frame,rows},i)=>
+    (clan&&clan!==r.blocks[i-1]?.clan?'<h3 class="group-head">'+esc(Squadrons.heading(clan))+'</h3>':"")+
+    (frame?'<h3 class="group-head">'+esc(Squadrons.heading(frame))+'</h3>':"")+
+    rows.map(({copies})=>{const e=copies[0];return '<section><strong>'+esc(Roster.groupName(copies))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")).join("")+
    '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';
  }
  return {summary,quota,stats,arms,escorts,exempt,headers,detail,source,render,restrictions};

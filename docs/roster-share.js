@@ -454,6 +454,7 @@ const RosterShare = (() => {
     const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),mask];
     if(raw.scenario)header.push(encodeText(JSON.stringify(raw.scenario)));
     if(raw.renown||raw.god||raw.noPlayer)header[6]=[raw.renown?.toString(36)||"",raw.god||"",raw.noPlayer?"1":""].join("!");
+    if(raw.squadronNames)header[7]=Object.entries(raw.squadronNames).map(([key,name])=>key+"!"+encodeText(name)).join(",");
     const rows=[header.join(".")], seen=new Map();
     for (const [index,e] of roster.entries.entries()) {
       const options=Roster.options(e.form);
@@ -485,19 +486,27 @@ const RosterShare = (() => {
     if (!hash.startsWith(prefix)) throw invalid();
     const [header,...rows]=hash.slice(prefix.length).split("~",3002);
     const fields=header.split(".");
-    if (rows.length>3000 || ![5,6,7].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
+    if (rows.length>3000 || ![5,6,7,8].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
     const [army,budget,revision,title,mask]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
       entries:[]};
     if(mask&4)item.tournamentRules=true;
     if(mask&2)item.campaign=true;
     if(fields[5])item.scenario=JSON.parse(decodeText(fields[5]));
-    if(fields.length===7){
+    if(fields[6]){
       const parts=fields[6].split("!");
       if(parts.length!==3||!["","1"].includes(parts[2]))throw invalid();
       if(parts[0])item.renown=number(parts[0]);
       if(parts[1])item.god=parts[1];
       if(parts[2])item.noPlayer=true;
+    }
+    if(fields[7]){
+      item.squadronNames={};
+      for(const token of fields[7].split(",")){
+        const pair=token.split("!");
+        if(pair.length!==2||!/^[acegbkrux][1-9]\d{0,3}$/.test(pair[0])||Object.hasOwn(item.squadronNames,pair[0]))throw invalid();
+        item.squadronNames[pair[0]]=decodeText(pair[1]);
+      }
     }
     for (const row of rows) {
       if (!row.includes(".")) {

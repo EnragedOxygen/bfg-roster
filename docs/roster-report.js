@@ -12,6 +12,8 @@ const RosterReport = (() => {
 .roster-report :is(h1,h2,h3,h4){line-height:1.2;break-after:avoid}
 .roster-report h1{font:700 1.8em/1.2 system-ui,sans-serif;text-shadow:none;margin:0 0 .25em}.roster-report h2{font-size:1.25em;border-bottom:1px solid #94aaa2;padding-bottom:.2em;margin:1.3em 0 .4em}
 .roster-report h3{font-size:1.1em;margin:1em 0 .2em}.roster-report h4{font-size:1em;margin:.7em 0 .2em}
+.roster-report .report-squad{border:1px solid #90ab9f;border-radius:4px;padding:.7em;margin:1em 0;break-inside:avoid-page}
+.roster-report .report-squad>h2{font-size:1.13em;margin:0;color:#214e43;overflow-wrap:anywhere}
 .roster-report .formation-heading{background:${bandFill};border-inline-start:4px solid ${bandEdge};padding:.35em .65em;margin:1.1em 0 .45em;print-color-adjust:exact;-webkit-print-color-adjust:exact}
 .roster-report p{margin:0 0 .3em;white-space:pre-line}.roster-report .small{font-size:.9em;color:#3e5551}
 .roster-report table{width:100%;border-collapse:collapse;font-size:.92em;margin:.3em 0 .7em;table-layout:fixed}
@@ -50,14 +52,20 @@ const RosterReport = (() => {
   line("small",Tournament.title(roster));
     if (withCosts) line("p",roster.total+" / "+points(raw.budget));
     const sections = new Map();
-    for (const [i,copies] of roster.groups.entries()) {
-      const section = copies[0].section;
-      if (!sections.has(section)) sections.set(section,[]);
-      sections.get(section).push({i,copies});
+    // A squadron can span catalogue sections (e.g. Blackship + escorts).
+    for(const block of roster.blocks){
+      const section=block.frame||block.clan||block.rows[0].copies[0].section;
+      if(!sections.has(section))sections.set(section,[]);
+      sections.get(section).push(...block.rows);
     }
     for (const [section,groups] of sections) {
       const total = groups.reduce((s,{copies})=>s+copies[0].total*copies.length,0);
-      if (full) line("h2",catalogueText(section)+price(total));
+      const squad=typeof section!=="string",begin=blocks.length;
+      if(squad){
+        const clan=roster.squadrons.frames.get(groups[0].copies[0].clanKey);
+        const title=unit=>Squadrons.heading(unit,prefs.custom!=="none");
+        line("h2",(clan&&clan!==section?title(clan)+" / ":"")+title(section)+price(total));
+      }else if (full) line("h2",catalogueText(section)+price(total));
       for (const {i,copies} of groups) {
         const e = copies[0];
         const start = blocks.length;
@@ -82,6 +90,7 @@ const RosterReport = (() => {
         const children = blocks.splice(start);
         blocks.push({kind:"formation",children});
       }
+      if(squad)blocks.push({kind:"formation",squad:true,children:blocks.splice(begin)});
     }
     if(prefs.rules!=="none")for(const note of roster.reminders)line("small",note);
     if (roster.pool) line("p",roster.pool);
@@ -106,7 +115,7 @@ const RosterReport = (() => {
   function html(blocks,prefs) {
     const cells = (row,tag)=>row.map(c=>"<"+tag+">"+esc(c)+"</"+tag+">").join("");
     function render(b) {
-      if (b.kind==="formation") return '<section class="report-formation">'+b.children.map(render).join("\n")+'</section>';
+      if (b.kind==="formation") return '<section class="'+(b.squad?"report-squad":"report-formation")+'">'+b.children.map(render).join("\n")+'</section>';
       const lang=b.english ? ' lang="en" translate="no"' : "";
       if (b.kind === "table") return "<table"+lang+(b.caption?' class="unit-stats"><caption>'+esc(b.caption)+"</caption>":">")+(b.heads.length?"<thead><tr>"+cells(b.heads,"th")+"</tr></thead>":"")+"<tbody>"+
         b.rows.map(r=>"<tr>"+cells(r,"td")+"</tr>").join("")+"</tbody></table>";
@@ -127,7 +136,8 @@ const RosterReport = (() => {
     const escapeText = value => md ? String(value).replace(/[\\`*_{}\[\]<>|]/g,"\\$&") :
       bb ? String(value).replaceAll("[","&#91;").replaceAll("]","&#93;") : String(value);
     const heading=(level,title)=>md?"#".repeat(level)+" "+title:bb?"[b]"+title+"[/b]":title;
-    return blocks.flatMap(b=>b.children || [b]).map(b=>{
+    const flatten=b=>b.children?b.children.flatMap(flatten):[b];
+    return blocks.flatMap(flatten).map(b=>{
       const indent=prefs.indent && b.nested ? (md?"  ":"   ") : "";
       if (b.kind==="table") {
         const rows=[...b.rows], head=b.heads;
@@ -176,10 +186,19 @@ const RosterReport = (() => {
     }
     let blockNumber=0;
     function render(b) {
-      const id=b.kind+"-"+blockNumber++;
+      const id=(b.squad?"squad":b.kind)+"-"+blockNumber++;
       if (b.kind==="formation") {
         // Zero-height bookends record the real page positions, including after an atomic unit table.
         const cursor=()=>({canvas:[{type:"line",x1:0,y1:0,x2:0,y2:0,lineWidth:0}]});
+        if(b.squad){
+          const [head,...members]=b.children;
+          const rows=[[{text:head.text,fontSize:12,bold:true,color:"#214e43",fillColor:"#edf4ef",margin:[0,3,0,3]}],
+            ...members.map(ship=>[render(ship)])];
+          const panel={table:{widths:["*"],headerRows:1,body:rows},margin:[0,9,0,3],
+            layout:{hLineColor:()=>"#90ab9f",vLineColor:()=>"#90ab9f",hLineWidth:i=>(i<=1||i===rows.length) ? 0.75 : 0,
+              vLineWidth:()=>.75,paddingLeft:()=>7,paddingRight:()=>7,paddingBottom:()=>4}};
+          return {id,stack:[cursor(),panel,{...cursor(),id:"end-"+id}]};
+        }
         return {id,stack:[cursor(),...b.children.map(render),{...cursor(),id:"end-"+id}]};
       }
       const node=renderBlock(b);
@@ -191,6 +210,15 @@ const RosterReport = (() => {
     const definition={info:{title:blocks[0].text,creator:"Wargames Siberia"},pageSize:"A4",pageMargins:[40,38,40,42],content,
       footer:(n,total)=>({text:n+" / "+total,alignment:"right",fontSize:8,margin:[0,12,40,0]}),
       pageBreakBefore:(node,following,next)=>{
+        if(node.id?.startsWith("squad-")){
+          // A repeated table heading consumes space on the next page. If a
+          // squadron still extends beyond one page, keep its first ship here.
+          const top=node.startPosition.verticalRatio;
+          const end=next.find(n=>n.id==="end-"+node.id);
+          const first=following.find(n=>n.id?.startsWith("formation-"));
+          const firstFits=first&&following.some(n=>n.id==="end-"+first.id);
+          return top>0&&(!firstFits||!!end&&end.startPosition.verticalRatio<=top+0.06);
+        }
         if (node.id?.startsWith("formation-")) {
           // A formation reaching the next page gets a fresh start. One reaching even further already needs multiple pages.
           return node.startPosition.verticalRatio>0 && next.some(n=>n.id==="end-"+node.id);

@@ -1199,3 +1199,90 @@ test("BBGM 397 · an Appeal covers the selected Impaler upgrade only",()=>{
  assert.equal(r.total,r.entries[0].form.cost+20);
  assert.match(Roster.composition(r.entries[0],r),/Impaler \(Appeals\)/);
 });
+
+test("Squadron frames · mixed escorts, matching capital numbers and first appearance",()=>{
+ const items=[...numbered(1,"Cobra",4),...numbered(1,"Lunar",4),...numbered(1,"Firestorm",4),
+  ...numbered(1,"Gothic",4),...numbered(1,"Cobra",4),"Dictator"];
+ const r=build("gothic",items,1250,{squadronNames:{e4:"Escort wing",c4:"The line"}});
+ assert.deepEqual(r.blocks.map(b=>b.frame?.key),["e4","c4",undefined]);
+ assert.deepEqual(r.blocks[0].rows.map(x=>x.copies.length),[2,1]);
+ assert.equal(r.blocks[0].frame.name,"Escort wing");assert.equal(r.blocks[1].frame.name,"The line");
+ assert.equal(r.blocks[0].frame.size,3);assert.equal(r.blocks[0].frame.total,100);
+ assert.equal(r.blocks[1].frame.total,360);assert.equal(r.squadrons.escortUnits,1);
+ assert.deepEqual(r.blocks.flatMap(b=>b.rows.map(row=>r.groups[row.i])),r.groups);
+ assert.equal(r.groups.flat().length,r.entries.length);
+});
+test("Squadron frames · keep auto partitions separate, move names with survivors and retire empty names",()=>{
+ const raw=Roster.create("gothic"),f=find("gothic","Sword");
+ Roster.addEscorts(raw,f,8);Squadrons.rename(raw,"a1","First");Squadrons.rename(raw,"a2","Second");
+ const before=Roster.decode(raw);
+ assert.deepEqual(before.blocks.map(b=>b.rows.reduce((n,row)=>n+row.copies.length,0)),[6,2]);
+ assert.deepEqual(before.blocks.map(b=>b.frame.total),[210,70]);
+ raw.entries.splice(0,6);
+ const after=Roster.decode(raw);Squadrons.reconcile(raw,before,after);
+ assert.deepEqual(raw.squadronNames,{a1:"Second"});
+ assert.equal(after.blocks[0].frame.name,"Second");
+ raw.entries.length=0;Squadrons.reconcile(raw,after,Roster.decode(raw));
+ assert.equal(raw.squadronNames,undefined);
+});
+test("Squadron frames · one combined host, two hooks and regular escorts, no double spending",()=>{
+ const host=ship("Blackship",{"Inquisitor (Ld 9)":1,"Combined Squadron":2,"Radical":1,"Radical · Xenotech":1,
+  "Xeno Gravhooks":1,"Gravhook 1 · Defence Monitor":1,"Gravhook 2 · Fireship":1});
+ const r=build("xenos",[...numbered(2,"Cobra",2),host,...numbered(1,"Firestorm",2)],750,{squadronNames:{e2:"Black guard"}});
+ assert.equal(warnings(r),"");assert.equal(r.blocks.length,1);assert.equal(r.squadrons.escortUnits,0);
+ const b=r.blocks[0];
+ assert.equal(b.rows[0].copies[0].form.id,"Blackship");
+ assert.equal(b.frame.total,495);assert.equal(r.total,495);assert.equal(b.frame.size,6);
+ assert.equal(Squadrons.heading(b.frame),"Black guard · Combined Squadron 2");
+ const het=build("gothic",[ship("Blackship",{"Hereticus Inquisitor":1,Scribe:1,"Combined Squadron":4},"het"),
+   ship("Sword",{Squadron:4},"het"),ship("Cobra",{Squadron:4},"het")]);
+ assert.equal(het.blocks.length,1);assert.equal(het.blocks[0].frame.size,3);
+ const det=build("gothic",["Lunar",ship("Exploration",{"Combined Squadron":2}),...numbered(2,"Recommissioned",2)]);
+ assert.equal(det.blocks[1].frame.combined,true);assert.equal(det.blocks[1].frame.size,3);
+});
+test("Squadron frames · hooks-only names follow the Blackship when attaching regular escorts",()=>{
+ const raw=campaignFleet("xenos","Blackship",{"Inquisitor (Ld 9)":1,Radical:1,"Radical · Xenotech":1,
+  "Xeno Gravhooks":1,"Gravhook 1 · Fireship":1},{campaign:false});
+ Squadrons.rename(raw,"x1","Guard");
+ const before=Roster.decode(raw);
+ assert.equal(before.blocks[0].frame.size,2);
+ raw.entries[0].choices.find(c=>c[0]==="Combined Squadron")[1]=8;
+ Roster.addEscorts(raw,find("xenos","Cobra"),2,{Squadron:8});
+ const after=Roster.decode(raw);Squadrons.reconcile(raw,before,after);
+ assert.deepEqual(raw.squadronNames,{e8:"Guard"});
+ assert.equal(after.blocks[0].frame.size,4);
+});
+test("Squadron frames · Ork Skwadrons, Roks and Tau gunships use independent names",()=>{
+ const orks=build("clanz",[ship("Kill",{Warlord:1}),...numbered(3,"Brute",3),...numbered(2,"Rok",3)],750,
+  {squadronNames:{k1:"Warlord",e3:"Boyz",r3:"Roks"}});
+ assert.equal(orks.blocks[0].clan.size,6);
+ assert.deepEqual(orks.blocks.map(b=>b.frame?.name),[undefined,"Boyz","Roks"]);
+ const tau=build("commerce",[ship("Explorer",{Carrier:9}),ship("Merchant",{Carrier:4}),
+  ...squad(2,"Orca",{Carrier:9}),ship("Dhow",{Carrier:4,Squadron:7})],750,{squadronNames:{u9:"Orcas",g7:"Dhow"}});
+ assert.deepEqual(tau.blocks.filter(b=>b.frame).map(b=>b.frame.name),["Orcas","Dhow"]);
+});
+test("Squadron names · save, link, export privacy, markup and validation",()=>{
+ const raw=campaignFleet("gothic","Lunar",{}, {renown:6,scenario:{id:"defence",dice:5}});
+ Roster.addEscorts(raw,find("gothic","Sword"),2,{Squadron:5});
+ Squadrons.rename(raw,"e5",'  Север <Blue> & "Sky"  ');
+ const r=Roster.decode(raw),shared=RosterShare.decode(RosterShare.encode(raw,r));
+ shared.entries.forEach(e=>e.id=Roster.uuid());
+ for(const saved of [shared,JSON.parse(JSON.stringify(raw))]){
+  const copy=Roster.decode(saved);
+  assert.equal(copy.renown,6);assert.deepEqual(saved.scenario,raw.scenario);
+  assert.equal(copy.total,r.total);assert.equal(warnings(copy),warnings(r));
+  assert.equal(copy.blocks[1].frame.name,'Север <Blue> & "Sky"');
+  assert.match(Roster.format(saved,copy),/Север/);
+  for(const custom of ["none","both"]){
+   const prefs={...RosterReport.defaults,custom},blocks=RosterReport.build(saved,copy,prefs);
+   const html=RosterReport.html(blocks,prefs);
+   assert.match(html,/class="report-squad"/);assert.doesNotMatch(html,/<Blue>/);
+   for(const body of [html,...["txt","md","bbcode"].map(kind=>RosterReport.text(blocks,prefs,kind))]){
+    assert.equal(body.includes("Север"),custom==="both");assert.match(body,/Escort Squadron 5/);assert.match(body,/Sword/);
+   }
+  }
+ }
+ for(const squadronNames of [null,[],{e5:123},{bad:"x"},{e5:"a".repeat(101)},{e5:"a\nb"}])
+  assert.throws(()=>Roster.decode({...raw,squadronNames}),/squadron names/);
+ Squadrons.rename(raw,"e5"," ");assert.equal(raw.squadronNames,undefined);
+});

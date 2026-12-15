@@ -145,11 +145,12 @@ const Roster = (() => {
     roster.reminders = [...scenarioNotes,...(army.reminders?.(roster) ?? []),...(roster.tournament?.notes||[])];
     roster.pool = army.pool?.(roster) || "";
     for (const entry of roster.activations) {
-      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined, entry.flagship, entry.gubbins, entry.xenolance, entry.appeals]);
+      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined, entry.flagship, entry.gubbins, entry.xenolance, entry.appeals, entry.squadKey, entry.clanKey]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
     roster.groups = [...groups.values()];
+    Squadrons.layout(roster,raw);
     return roster;
   }
   function groupName(copies, custom = true) {
@@ -157,9 +158,9 @@ const Roster = (() => {
     return (custom && entry.customName ? entry.customName + " (" + entry.name + ")" : entry.name) + (copies.length > 1 ? " ×" + copies.length : "");
   }
   const portable = raw => structuredClone(raw);
-  function composition(entry, roster) {
+  function composition(entry, roster, framed=false) {
     const describe = entry.form.composition || ARMIES.get(roster.army).composition;
-    return describe ? catalogueText(describe(entry, roster)) : t("Не удалось загрузить состав корабля.");
+    return describe ? catalogueText(describe(entry, roster, framed)) : t("Не удалось загрузить состав корабля.");
   }
   function counted(parts) {
     return Object.entries(parts).filter(([, n]) => n > 0).map(([name, n]) => n + " × " + name).join(", ");
@@ -171,10 +172,16 @@ const Roster = (() => {
   function format(raw, roster) {
     const info = ARMY_INDEX[raw.army];
     const lines = [displayTitle(raw), info.title, Tournament.title(roster), roster.total + " / " + raw.budget + t(" очк."), ""];
-    for (const [i, copies] of roster.groups.entries()) {
-      const entry = copies[0];
-      lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
-      lines.push("");
+    let previous;
+    for(const {frame,clan,rows} of roster.blocks){
+      if(clan&&clan!==previous)lines.push(Squadrons.heading(clan)+" — "+clan.total+t(" очк."));
+      previous=clan;
+      if(frame)lines.push(Squadrons.heading(frame)+" — "+frame.total+t(" очк."));
+      for(const {i,copies} of rows){
+        const entry=copies[0];
+        lines.push((i + 1) + ". " + groupName(copies) + " — " + entry.total * copies.length + t(" очк."), "   " + composition(entry, roster));
+        lines.push("");
+      }
     }
     lines.push(...roster.reminders);
     if (roster.pool) lines.push(roster.pool, "");

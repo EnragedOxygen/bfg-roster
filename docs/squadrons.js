@@ -23,9 +23,108 @@ const Squadrons=(()=>{
  const marine=e=>e.form.race==="SM"||e.form.mode==="venerable";
  const csm=e=>!q(e,"Daemonship")&&(e.form.mode==="csm"||!!q(e,"Chaos Space Marines")||e.form.fleet==="legion"&&e.form.mode==="native");
  const combinedHost=e=>q(e,"Combined Squadron")||Fleet.gravEscorts(e).length;
+ // Share the actual partition with the roster, reference and exports. A capital
+ // squadron and an escort squadron may legitimately have the same number.
+ function assign(r,ships,kind,no,auto=false){
+  if(!ships.length)return;
+  const frames=r.squadrons.frames;
+  const key=kind+no;
+  if(!frames.has(key))frames.set(key,{key,kind,no,auto,ids:[],size:0,total:0});
+  for(const ship of ships)ship[kind==="k"?"clanKey":"squadKey"]=key;
+ }
+ function label(unit){
+  const kinds={
+   c:tr("Эскадра крупных кораблей","Capital Squadron"),e:tr("Эскадра эскортов","Escort Squadron"),
+   r:tr("Эскадра Rok","Rok Squadron"),g:tr("Эскадра канонерок","Gunship Squadron"),
+   k:"Skwadron",x:tr("Сводная эскадра","Combined Squadron")
+  };
+  if(unit.kind==="x")return kinds.x+" · Xeno Gravhooks";
+  if(unit.kind==="u")return kinds.g+" · Carrier #"+unit.no;
+  const type=unit.combined?"x":({a:"e",b:"r"})[unit.kind]||unit.kind;
+  return kinds[type]+(unit.auto?tr(" · авто "," · auto "):tr(" № "," "))+unit.no;
+ }
+ const heading=(unit,custom=true)=>custom&&unit.name?unit.name+" · "+label(unit):label(unit);
+ const validName=name=>typeof name==="string"&&name.length<=100&&!/[\x00-\x1f\x7f]/.test(name);
+ const invalidName=()=>new Error(tr("Проверьте названия эскадр.","Check squadron names."));
+ function rename(raw,key,name){
+  if(!validName(name))throw invalidName();
+  const names=raw.squadronNames||{};
+  if(name.trim())names[key]=name.trim();else delete names[key];
+  if(Object.keys(names).length)raw.squadronNames=names;else delete raw.squadronNames;
+ }
+ function layout(r,raw){
+  const {frames}=r.squadrons,names=raw.squadronNames;
+  if(names!==undefined){
+   if(!names||typeof names!=="object"||Array.isArray(names)||Object.keys(names).length>6000)throw invalidName();
+   for(const [key,name] of Object.entries(names)){
+    if(!/^[acegbkrux][1-9]\d{0,3}$/.test(key)||!validName(name))throw invalidName();
+    if(frames.has(key))frames.get(key).name=name.trim();
+   }
+  }
+  for(const e of r.entries){
+   for(const key of [e.squadKey,e.clanKey])if(key){
+    const frame=frames.get(key);
+    frame.ids.push(e.id);
+    frame.size+=1+Fleet.gravEscorts(e).length;
+    frame.total+=e.total;
+    if(combinedHost(e)&&key===e.squadKey)frame.combined=true;
+   }
+  }
+  for(const [key,unit] of frames)if(!unit.ids.length)frames.delete(key);
+  // Preserve first appearance and put the host ahead of its escorts, even
+  // if the escorts were bought first. Keep numbering aligned with warnings.
+  const blocks=[],buckets=new Map();
+  for(const copies of r.groups){
+   const e=copies[0],key=e.squadKey;
+   let block=key&&buckets.get(key);
+   if(!block){
+    block={frame:frames.get(key),clan:frames.get(e.clanKey),rows:[]};
+    blocks.push(block);
+    if(key)buckets.set(key,block);
+   }
+   if(combinedHost(e))block.rows.unshift({copies});else block.rows.push({copies});
+  }
+  r.blocks=r.army==="clanz"?[...groupBy(blocks,b=>b.clan||b).values()].flat():blocks;
+  r.groups=[];
+  for(const b of r.blocks)for(const row of b.rows){
+   row.i=r.groups.length;r.groups.push(row.copies);
+  }
+ }
+ // Auto IDs describe the current partition. Follow the surviving ships when
+ // a previous group disappears, instead of giving its name to the next one.
+ function reconcile(raw,before,after){
+  if(!raw.squadronNames)return;
+  const old=before.squadrons.frames,now=after.squadrons.frames;
+  const targets=new Map(),names={},pending=[];
+  for(const f of now.values())if(f.kind!=="k")for(const id of f.ids)targets.set(id,f);
+  for(const [key,name] of Object.entries(raw.squadronNames)){
+   const prev=old.get(key);
+   if(!prev||prev.kind==="k"||!prev.auto&&now.has(key)){
+    if(now.has(key))names[key]=name;
+    continue;
+   }
+   const matches=new Map();
+   for(const id of prev.ids){
+    const unit=targets.get(id);
+    // A Blackship's hook-only squadron can gain a number and regular escorts.
+    if(unit&&(unit.auto||!old.has(unit.key)||prev.kind==="x"&&unit.combined))
+      matches.set(unit,(matches.get(unit)||0)+1);
+   }
+   for(const [unit,count] of matches){
+    if(unit.kind===prev.kind||prev.ids.length===count)pending.push({key,name,unit,count});
+   }
+  }
+  const used=new Set();
+  for(const {key,name,unit} of pending.sort((a,b)=>b.count-a.count)){
+   if(!used.has(key)&&!names[unit.key]){names[unit.key]=name;used.add(key);}
+  }
+  if(Object.keys(names).length)raw.squadronNames=names;else delete raw.squadronNames;
+  for(const f of now.values())f.name=names[f.key];
+ }
  function capitals(r,check){
   const entries=r.entries.filter(e=>"BGHCL".includes(e.form.type)&&sq(e));
   for(const [id,ships] of groupBy(entries,sq)){
+   assign(r,ships,"c",id);
    const prefix="Capital Squadron "+id+" · ";
    const type=e=>"HCL".includes(e.form.type)?"C":e.form.type;
    const max=type(ships[0])==="C"?4:3;
@@ -64,6 +163,8 @@ const Squadrons=(()=>{
     if(het)check(escorts.filter(e=>e.form.mode==="het").every(e=>id&&sq(e)===id),prefix+"keep the Hereticus detachment together.");
 
    }
+   if(id)assign(r,[host,...members],"e",id);
+   else assign(r,[host],"x",++r.squadrons.autoHooks,true);
    for(const e of members)e.combined=id;
   }
  }
@@ -92,7 +193,12 @@ const Squadrons=(()=>{
   const a=r.army,all=r.entries,state=r.squadrons;
   const orks=["clanz","waaagh"].includes(a),pirates=a==="pirates";
     if(orks){
+      let autoRok=0;
+      for(const rocks of groupBy(all.filter(e=>e.form.id==="Rok"&&!sq(e)),sk).values()){
+        for(let i=0;i<rocks.length;i+=4)assign(r,rocks.slice(i,i+4),"b",++autoRok,true);
+      }
       for(const [id,rocks] of groupBy(all.filter(e=>e.form.id==="Rok"&&sq(e)),sq)){
+        assign(r,rocks,"r",id);
         check(rocks.length<=4&&!different(rocks,sk),"Rok Squadron "+id+" · 1–4 Roks under one Warlord (pp. 286–287).");
         const budget=state.roks.get(sk(rocks[0]))||0;
         state.roks.set(sk(rocks[0]),budget+1);
@@ -142,7 +248,7 @@ const Squadrons=(()=>{
     }
    }
   }
-  let widowGroups=0;
+  let widowGroups=0,autoSquad=0;
   for(const ships of [...explicit.values(),...autos.values()]){
    const id=sq(ships[0]),size=ships.length,label="Squadron "+(id||"auto")+" · ";
    let min=id?1:Math.ceil(size/hi);
@@ -211,6 +317,10 @@ const Squadrons=(()=>{
    for(let i=0;i<min;i++){
     const end=id?size:Math.min(start+hi,size-(min-i-1)*lo);
     const members=ships.slice(start,end);
+    if(!loneCargo&&members.length){
+     if(id)assign(r,members,"e",id);
+     else assign(r,members,"a",++autoSquad,true);
+    }
     // Count the actual auto partitions, not the number of hulls or visible rows.
     if(ok&&!loneCargo&&members.length&&!members.some(e=>e.combined)&&kind(members[0])!=="Transport")state.escortUnits++;
     if(orks){
@@ -316,9 +426,11 @@ const Squadrons=(()=>{
   }
   check(!dhows.length&&!orcas.length&&!wardens.length,"Gravitic hooks · no valid assignment. Dhows require a separate carrier (pp. 307, 313–314).");
   r.squadrons.escortUnits+=new Set(craft.filter(e=>e.carrier&&byNumber.has(e.carrier)).map(e=>sq(e)?"s"+sq(e):"c"+e.carrier)).size;
-  for(const slot of slots)check(!different(slot.aboard,sq),"Gravitic hooks · Carrier #"+slot.id+" · one squadron per parent ship.");
+  for(const slot of slots)assign(r,slot.aboard.filter(e=>!sq(e)),"u",slot.id,true);
+ for(const slot of slots)check(!different(slot.aboard,sq),"Gravitic hooks · Carrier #"+slot.id+" · one squadron per parent ship.");
   for(const [id,members] of groupBy(craft.filter(sq),sq)){
-   const parents=[...new Set(members.map(e=>byNumber.get(e.carrier)?.host).filter(Boolean))];
+   assign(r,members,"g",id);
+  const parents=[...new Set(members.map(e=>byNumber.get(e.carrier)?.host).filter(Boolean))];
    check(members.length<=6&&!different(members,e=>e.form.id==="Dhow")&&
      (parents.length<2||sq(parents[0])&&!different(parents,sq))&&
      !r.entries.some(e=>e.form.type==="E"&&!gunship(e)&&sq(e)===id),
@@ -326,7 +438,7 @@ const Squadrons=(()=>{
   }
  }
  function prepare(r){
-  r.squadrons={escortUnits:0,tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
+  r.squadrons={frames:new Map(),autoHooks:0,escortUnits:0,tiddlas:new Map(),roks:new Map(),rtCount:0,pirateCount:0,xenosCount:0,xenoMax:0};
   const check=(ok,message)=>{if(!ok)r.messages.push(message);};
   if(["black","legion"].includes(r.army)){
       const leader=r.entries.find(commander);
@@ -340,7 +452,8 @@ const Squadrons=(()=>{
   escorts(r,check);
   if(r.army==="commerce"||r.army==="protection")assignHooks(r,check);
   if(r.army==="clanz"){
-   const leaders=new Map(r.entries.filter(commander).map(e=>[sk(e),e]));
+   for(const [id,ships] of groupBy(r.entries.filter(sk),sk))assign(r,ships,"k",id);
+  const leaders=new Map(r.entries.filter(commander).map(e=>[sk(e),e]));
       for(const e of r.entries){
         const leader=leaders.get(sk(e));
         if(!leader)continue;
@@ -404,5 +517,5 @@ const Squadrons=(()=>{
     }
     return notes;
  }
- return {prepare,reminders,carrier,gunship,number,hooks};
+ return {prepare,reminders,carrier,gunship,number,hooks,layout,heading,label,rename,reconcile};
 })();
