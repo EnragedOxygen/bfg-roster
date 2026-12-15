@@ -10,6 +10,8 @@ const Tournament=(()=>{
     r.campaign&&!compact?tr("Флот для кампании","Campaign fleet")+" · Renown "+r.renown+
       (r.noPlayer?" · "+tr("Без флагмана игрока","Player flagship absent"):""):""].filter(Boolean).join(" · ");
 
+  // BBGM group ruling: earning a reserve or ally slot never spends Support.
+  // Reserve hulls participate in their host fleet's normal Support rules.
   // A supported ship can supply its own support once. For the upper tier spend
   // eligible heavy/battlecruisers first, saving ordinary cruisers for the lower tier.
   function support(r){
@@ -29,14 +31,10 @@ const Tournament=(()=>{
     }else if(a==="harvest"){
       // Round up the permitted Reaper count only after assigning the Cairns.
       row("Scythe",hull("Cairn")+Math.max(0,2*hull("Reaper")-1),hull("Scythe"));
-    }else if(a==="commerce"||a==="protection"){
-      const hero=a==="commerce"?hull("Hero"):0;
-      const protector=a==="commerce"?hull("Protector"):0;
+    }else if(a==="commerce"){
+      const hero=hull("Hero"),protector=hull("Protector");
       // Use Explorers first. Merchants committed to Heroes cannot support Protectors.
       if(protector)row("Hero / Merchant",2*protector+Math.max(0,hero-hull("Explorer")),hero+hull("Merchant"));
-      const demiurg=count(f=>f.mode==="merc"&&["Stronghold","Bastion"].includes(f.id));
-      if(demiurg)row("Tau Capital Ships",hero+2*protector+3*demiurg,
-        count(f=>f.race==="TA"&&"BGHCL".includes(f.type)&&["native","ta"].includes(f.mode)));
     }
     return rows;
   }

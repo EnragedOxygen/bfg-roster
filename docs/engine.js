@@ -106,7 +106,9 @@ const Roster = (() => {
       for (const [i, opt] of options(form).entries()) {
         const max = maximum(opt, entry, roster);
         const min = opt.min ?? 0;
-        if (counts[i] < min || counts[i] > max || (counts[i] - min) % (opt.step || 1) !== 0)
+        if (counts[i] && opt.unavailable)
+          entry.messages.push(catalogueText(opt.label || opt.name) + " · " + opt.unavailable());
+        else if (counts[i] < min || counts[i] > max || (counts[i] - min) % (opt.step || 1) !== 0)
           entry.messages.push(catalogueText(opt.label || opt.name) + t(" — допустимое количество ") + min + "–" + max + (opt.step > 1 ? t(", шаг ") + opt.step : "") + ".");
         if (!opt.group) continue;
         if (!groups.has(opt.group)) groups.set(opt.group, {count: 0, min: 0, max: 1});

@@ -225,8 +225,8 @@
       metric(tr("Ангары","Launch bays"),v.bays,v.bayLimit)+support+'</div>'+
       '<div class="lance-title">'+tr("Лансы 60 см","60cm Lances")+'</div><div class="lance-arcs">'+
       metric(tr("Левый борт","Port"),port,v.lanceLimit)+metric(tr("Нос","Front"),front,v.lanceLimit)+metric(tr("Правый борт","Starboard"),starboard,v.lanceLimit)+'</div>'+
-      (support?'<p>'+tr("Support показывает, сколько кораблей нужно и сколько есть. Каждый может поддержать только один корабль.",
-        "Support shows ships needed / available. Each ship can support only one other ship.")+'</p>':"")+
+      (support?'<p>'+tr("Support показывает, сколько кораблей нужно и сколько есть. Каждый корабль, включая резервный, может поддержать один другой корабль. Квоты резервов и союзников считаются отдельно.",
+        "Support shows ships needed / available. Each ship, including a reserve, can support one other ship. Reserve and ally quotas are separate.")+'</p>':"")+
       '<p>'+tr("Перед турниром задайте имена кораблям и эскадрам эскортов (§1.3).","Name each ship or escort squadron before the tournament (§1.3).")+'</p></details>';
   }
   function squadFrame(unit,body){

@@ -2,9 +2,14 @@
 const Reference=(()=>{
  const {q,quotas,gubbin}=Fleet;
  const names=()=>({B:tr("Линкоры","Battleships"),C:tr("Крейсеры","Cruisers"),E:tr("Эскорты","Escorts")});
+ const tau=r=>["commerce","protection"].includes(r.army);
  function quotaRows(r){
   const rows=quotas(r).map(v=>({label:names()[v.code],support:v.support,n:v.n,free:v.free,over:v.spent>v.support,
     marine:v.mixed?Math.floor(Math.max(v.support-v.spent,0)/2):null}));
+  if(tau(r)){
+    const {capital,taken,limit}=Fleet.tauDemiurg(r);
+    rows.push({label:"Demiurg",tau:true,support:capital,n:taken,free:Math.max(0,limit-taken),over:taken>limit});
+  }
   if(r.army==="traders"){
     const v=Fleet.traderSlots(r);
     const add=(label,support,n,limit)=>rows.push({label,support,n,free:Math.max(0,limit-n),over:n>limit});
@@ -18,15 +23,17 @@ const Reference=(()=>{
   const rt=r.army==="traders";
   const support=rt?tr("в расчёте","support"):tr("штатных","native");
   const taken=rt?tr("взято","taken"):tr("резерв","reserves");
-  return quotaRows(r).map(v=>v.label+" · "+support+" "+v.support+" · "+taken+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.marine!=null?" / SM "+v.marine:""));
+  return quotaRows(r).map(v=>v.label+" · "+(v.tau?"Tau Capital Ships":support)+" "+v.support+" · "+
+    (v.tau?tr("взято","taken"):taken)+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.marine!=null?" / SM "+v.marine:""));
  }
  function quota(r){
   const rows=quotaRows(r),rt=r.army==="traders";
   if(!rows.length)return "";
-  const explanation=rt?tr("Каждые 3 своих крейсера дают по одному месту для резервного крейсера, Demiurg и Kroot. Три покупки из этих категорий в сумме открывают один союзный линкор. Максимум один Stronghold.",
+  const explanation=tau(r)?tr("Для резерва учитываются только штатные корабли. На каждые три Tau Capital Ships можно взять один Bastion или Stronghold. Эта квота не расходует Support.",
+    "Only native ships unlock reserves. Every three Tau Capital Ships allow one Bastion or Stronghold. This separate quota does not spend Support."):rt?tr("Каждые 3 своих крейсера дают по одному месту для резервного крейсера, Demiurg и Kroot. Три покупки из этих категорий в сумме открывают один союзный линкор. Максимум один Stronghold.",
     "Every 3 Rogue Trader cruisers allow one reserve cruiser, one Demiurg and one Kroot Warsphere independently. Three purchases from these categories combined unlock one allied battleship. Maximum one Stronghold."):
     tr("Только штатные корабли. На каждый резервный нужно три того же класса. Лимиты флота проверяются отдельно.","Only native ships count. Each reserve needs three of its class. Fleet limits apply separately.");
-  return '<details class="quotabox" open><summary>'+tr("Резервы","Reserves")+' <span>BBGM · '+(rt?"186":"45")+'</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+(rt?tr("В расчёте¹","Support¹"):tr("В строю¹","Native¹"))+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
+  return '<details class="quotabox" open><summary>'+(tau(r)?tr("Резервы и союзники","Reserves and allies"):tr("Резервы","Reserves"))+' <span>BBGM · '+(rt?"186":tau(r)?"45, "+ARMY_INDEX[r.army].page:"45")+'</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+(tau(r)?tr("В расчёте¹","Ships¹"):rt?tr("В расчёте¹","Support¹"):tr("В строю¹","Native¹"))+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
     rows.map(v=>'<tr'+(v.over?' class="overquota"':'')+'><td>'+v.label+'</td><td>'+v.support+'</td><td>'+v.n+'</td><td>'+v.free+(v.marine!=null?' · SM '+v.marine:'')+'</td></tr>').join("")+
     '</tbody></table><p>¹ '+explanation+
     (r.army==="calixis"?tr(" Для Space Marines в Calixis нужно два. Квота общая."," Calixis Space Marines use two instead, from the same pool."):"")+'</p></details>';
@@ -188,6 +195,8 @@ const Reference=(()=>{
   if(extra[f.id])hints.push(extra[f.id]);
   if(f.id==="Blackship")hints.push("Radical → Xenotech → Xeno Gravhooks · buy up to 2 special escorts here. Maximum one Defence Monitor. Both count towards the Combined Squadron limit (p. 165).");
   if(a==="dominion"&&code==="C"&&f.mode!=="venerable")hints.push("0–10 cruisers across all sources, including Vanguard and reserves.");
+  if(tau(r)&&f.mode==="merc"&&["Stronghold","Bastion"].includes(f.id))
+    hints.push("One Bastion or Stronghold per three Tau Capital Ships. Separate from Support (pp. 313–314).");
   if(a==="traders"&&f.mode==="merc")hints.push("Each three Rogue Trader cruisers allow one Demiurg and one basic Kroot Warsphere, in addition to the reserve cruiser. Maximum one Stronghold.");
   if(a==="traders"&&f.mode==="reserve"&&f.type==="B")hints.push("0–1 allied battleship for three reserve cruisers, Demiurg or Kroot combined.");
   if(a==="clanz"&&f.mode==="blood")hints.push("3–10 escorts total, including up to three captured Navy or Chaos escorts.");
@@ -198,7 +207,9 @@ const Reference=(()=>{
   if(f.mode==="ally")hints.push("0–1 Corsair cruiser. Counts towards the cruiser limit, grants no support.");
   if(f.fleet==="clanz"&&f.type==="E")hints.push("Skwadron = Warlord’s command. Squadron = one separate Tiddla formation (p. 287).");
   if(f.id==="Terminus")hints.push("Death Guard · p. 191.");
-  if(f.mode==="borrow")hints.push("Obscurus only · shares Imperial Navy reserve slots. No class variants.");
+  if(f.mode==="borrow")hints.push("Obscurus · shares Imperial Navy reserve slots. Class upgrades allowed, named variants excluded.");
+  if(f.mode==="borrow"&&f.id==="Repulsive")hints.push("Additional shield +15 pts · 45cm dorsal lances are exclusive to Bringer of Despair (p. 203).");
+  if(f.options.some(o=>o.unavailable))hints.push(tr("Доступны улучшения класса. Именные варианты другой фракции исключены.","Class upgrades are available. Named variants from another faction are excluded."));
   if(f.mode==="venerable")hints.push("0–1 · ≥ 1,000 pts. Counts as a Battle Barge, keeps original hull type for reserves.");
   if(f.mode==="det")hints.push("0–1 Rogue Trader reserve cruiser (p. 185).");
   if(f.mode==="marine"&&a==="mechanicus")hints.push("1 Strike Cruiser per 3 Mechanicus capital ships. 1 Battle Barge per 3 Strike Cruisers. See p. 133.");

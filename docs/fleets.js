@@ -337,10 +337,37 @@ const xenolances="Particle Lances|Magma Lances|Long Range Lances|Impaler Lances|
    {id:"Monitor",name:"Defence Monitor",cost:60,page:"356"});
  const gravEscorts=e=>e.form.id==="Blackship"?e.form.options.filter((o,i)=>o.escort&&e.counts[i]).map(o=>o.escort):[];
  const usesLance=e=>e.form.id==="Xenos"||gravEscorts(e).some(h=>h.id==="Xenos");
- function setup(f) {
+// Group ruling on BBGM pp. 45, 121: class options travel with the hull.
+// Named variants stay with their own faction, including its other lists.
+const namedVariants={
+ Exorcist:{"30cm batteries":"Light of Ascension"},
+ Mars:{"Targeting Matrix":"Imperious"},
+ Overlord:{"Extra turrets":"Cypra Probati"},
+ Dominator:{"Hammer of Justice":"Hammer of Justice"},
+ Tyrant:{"45cm weapon batteries":"Zealous / Dominion","Nova Cannon":"Zealous"},
+ Lunar:{"Nova Cannon":"Minotaur / Lord Daros"},
+ Dauntless:{"Prow torpedoes":"Vigilant / Havock"},
+ Cobra:{Widowmakers:"24th Destroyer Squadron"},
+ Despoiler:{"Prow torpedoes":"Damnation’s Fury"},
+ Repulsive:{"45cm dorsal lances":"Bringer of Despair"},
+ Murder:{"Lance gun decks":"Plagueclaw / Despicable Ecstasy"}
+};
+function setup(f) {
  const {id,type,fleet:a,mode:m,race,options:o}=f;
  const native=m==="native",is=k=>keys(k).includes(id),inFleet=inLists.includes(a),smFleet=["crusade","dominion","knights"].includes(a);
- const add=(name,cost=0,extra={})=>o.push({name,cost,...extra});
+ const foreign=!native&&(race==="IN"&&!inFleet||race==="CH"&&!["black","legion","nemesis"].includes(a));
+ const add=(name,cost=0,extra={})=>{
+  const named=namedVariants[id]?.[name];
+  if(named&&foreign){
+   // Obscurus never offered these options. In other lists preserve old
+   // purchases for review/removal, without offering them on new ships.
+   if(m==="borrow")return;
+   extra={...extra,conditional:true,max:0,unavailable:()=>tr(
+    "Именной вариант "+named+" недоступен другой фракции. Уберите улучшение.",
+    "Named variant "+named+" is unavailable to other factions. Remove this option.")};
+  }
+  o.push({name,cost,...extra});
+ };
  function pick(group,values,required=0,max=1,extra={}){
   for(const item of values.split("|")){
    const [name,cost]=item.split(":");
@@ -432,7 +459,7 @@ const xenolances="Particle Lances|Magma Lances|Long Range Lances|Impaler Lances|
  }
  if(is("gStrike"))add("Terminator Boarding Party",15);
  if(id==="Slayer"){add("Dorsal lance",25);add("45cm psychic cannon",10);}
- if(m!=="venerable"&&m!=="borrow"&&a!=="pirates"){
+ if(m!=="venerable"&&a!=="pirates"){
   if(is("Emperor Oberon"))add("Shark Assault Boats",5);
   if(is("Retribution Armageddon Overlord Dictator Tyrant Lunar Gothic Chalice mRetribution mDictator mTyrant mLunar mGothic"))add("Power Ram",5);
   if(is("Tyrant Lunar mDictator mTyrant mLunar mGothic mRetribution"))add("Nova Cannon",id==="mRetribution"?10:20);
@@ -450,7 +477,7 @@ const xenolances="Particle Lances|Magma Lances|Long Range Lances|Impaler Lances|
   if(id==="Exorcist")add("30cm batteries");
   if(id==="Dauntless")add("Prow torpedoes",0,a==="xenos"&&native?{min:1}:{});
   if(id==="Despoiler")add("Prow torpedoes",10);
-  if(id==="Repulsive"){add("Additional shield",15);add("45cm dorsal lances",10);}
+  if(id==="Repulsive"){add("Additional shield",15,{note:"Repulsive · p. 203"});add("45cm dorsal lances",10,{note:"Bringer of Despair · p. 203"});}
   if(id==="Strike")add("Additional shield",15);
   if(is("Strike gStrike cStrike"))pick("Strike variant","Prow torpedoes"+(id==="cStrike"?"":"|Bombardment cannon|Lance:20"));
  }
@@ -691,7 +718,13 @@ const native=e=>e.form.mode==="native";
   const battleship=count(f=>isReserve(f)&&f.type==="B");
   return {local,limit:Math.floor(local/3),reserve,demiurg,kroot,allies,battleship};
  }
- function quotas(r){
+// Tau mercenaries share an ally allowance independently of Support.
+function tauDemiurg(r){
+ const capital=r.entries.filter(e=>cap(e.form)&&e.form.race==="TA"&&["native","ta"].includes(e.form.mode)).length;
+ const taken=r.entries.filter(e=>e.form.mode==="merc"&&["Bastion","Stronghold"].includes(e.form.id)).length;
+ return {capital,taken,limit:Math.floor(capital/3)};
+}
+function quotas(r){
  const a=r.army,all=r.entries;
  const rows=[];
  for(const code of ["B","C","E"]){
@@ -892,8 +925,8 @@ function validate(r) {
    limit("Hero",count("Explorer Merchant"));limit("Protector",Math.floor(count("Hero Merchant")/2));limit("Castellan",count("Defender"));
   }
   limit("Messenger",full(protection?750:500));
-  // Individual hook assignments are resolved before grouping the roster.
-  max("Demiurg",count("Bastion Stronghold",e=>e.form.mode==="merc"),Math.floor(by("BGHCL",e=>e.form.race==="TA"&&["native","ta"].includes(e.form.mode))/3));
+  const demiurg=tauDemiurg(r);
+  max("Demiurg",demiurg.taken,demiurg.limit);
   max("Kroot",count("Kroot",e=>e.form.mode==="merc"),budget>1500?2:1);
  }
 
@@ -1011,5 +1044,5 @@ for(const [id,forms] of Object.entries(fleets)){
  }
  registerArmy(id,{sections,composition,validate,prepare:r=>Squadrons.prepare(r),reminders:r=>Squadrons.reminders(r)});
 }
-return {quotas,traderSlots,supportCruiser,avengerPair,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
+return {quotas,traderSlots,tauDemiurg,supportCruiser,avengerPair,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
 })();

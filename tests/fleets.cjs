@@ -37,7 +37,7 @@ test("BBGM 45 · no transitive, foreign or mismatched reserves",()=>{
  assert.equal(find("armageddon","Strike").mode,"native");
  assert.ok(!find("armageddon","Invincible"));
  assert.equal(find("obscurus","Repulsive").mode,"borrow");
- assert.equal(find("obscurus","Repulsive").options.some(o=>o.name==="Additional shield"),false);
+ assert.equal(find("obscurus","Repulsive").options.find(o=>o.name==="Additional shield").cost,15);
  const r=build("gothic",["Cobra","Sword","Sword","Apocalypse","Vengeance","Firedagger"]);
  assert.deepEqual(Fleet.quotas(r).map(q=>[q.code,q.support,q.n]),[["B",0,1],["C",0,1],["E",3,1]]);
  assert.ok(!find("crusade","Lunar"));
@@ -1285,4 +1285,88 @@ test("Squadron names · save, link, export privacy, markup and validation",()=>{
  for(const squadronNames of [null,[],{e5:123},{bad:"x"},{e5:"a".repeat(101)},{e5:"a\nb"}])
   assert.throws(()=>Roster.decode({...raw,squadronNames}),/squadron names/);
  Squadrons.rename(raw,"e5"," ");assert.equal(raw.squadronNames,undefined);
+});
+
+test("Group rulings 1–3 · reserves and Support are independent, including reserve battlecruisers",()=>{
+ const lunar=[ship("Lunar",{"Fleet Admiral (Ld 8)":1}),"Lunar","Lunar"];
+ for(const [extra,needed,available] of [
+  [["Endeavour","Emperor"],3,4],
+  [["Endeavour","Mars","Overlord"],4,4],
+  [["Armageddon"],2,3]
+ ]){
+  const r=tour("gothic",[...lunar,...extra]);
+  assert.equal(quota(r).spent,3);
+  assert.deepEqual(r.tournament.support,[{name:"Regular cruisers",needed,available}]);
+  assert.doesNotMatch(warnings(r),/§2\.10|p\. 45|Grand Cruisers|Battleships/);
+ }
+ // The reserve contributes Support, but does not open a new reserve slot.
+ const tooMany=tour("gothic",[...lunar,"Endeavour","Armageddon"]);
+ assert.equal(quota(tooMany).support,3);assert.equal(quota(tooMany).spent,6);
+ assert.match(warnings(tooMany),/p\. 45/);
+ // A reserve Armageddon still needs two cruisers, and can itself support Emperor.
+ const crowded=tour("gothic",[...lunar,"Armageddon","Emperor"]);
+ assert.match(warnings(crowded),/§2\.10.*need 4, have 3/);
+ assert.doesNotMatch(warnings(tour("gothic",[...lunar,"Lunar","Armageddon","Emperor"])),/§2\.10/);
+});
+test("Group ruling 4 · Tau allies use a shared quota without spending tournament Support",()=>{
+ const trio=["Explorer","Hero","Merchant"],protector=ship("Protector",{Assault:1});
+ for(const ally of ["Bastion","Stronghold"]){
+  const fleet=tour("commerce",[...trio,ally]);
+  assert.deepEqual(Fleet.tauDemiurg(fleet),{capital:3,taken:1,limit:1});
+  assert.doesNotMatch(warnings(fleet),/Demiurg|§2\.10/);
+  const supported=tour("commerce",[...trio,protector,ally]);
+  assert.deepEqual(supported.tournament.support,[{name:"Hero / Merchant",needed:2,available:2}]);
+  assert.doesNotMatch(warnings(supported),/Demiurg|§2\.10/);
+  assert.match(Reference.summary(supported).join(" "),/Demiurg · Tau Capital Ships 4 · taken 1 · free 0/);
+ }
+ for(const [a,ships] of [["commerce",trio],["protection",[protector,protector,protector]]]){
+  const over=tour(a,[...ships,"Bastion","Stronghold"]);
+  assert.match(warnings(over),/Demiurg · 2 \/ 1/);
+  assert.doesNotMatch(warnings(over),/§2\.10/);
+  assert.match(warnings(build(a,[...ships.slice(0,2),"Bastion"])),/Demiurg · 1 \/ 0/);
+  assert.doesNotMatch(warnings(tour(a,[...ships,...ships,"Bastion","Stronghold"])),/Demiurg|§2\.10/);
+ }
+ assert.match(warnings(tour("commerce",["Merchant","Hero",protector,"Bastion"])),/§2\.10.*need 3, have 2/);
+});
+test("BBGM 121, 203 · Obscurus can buy a Repulsive shield but not Bringer of Despair",()=>{
+ const f=find("obscurus","Repulsive","borrow");
+ assert.ok(!f.options.some(o=>o.name==="45cm dorsal lances"));
+ assert.ok(!find("obscurus","Murder","borrow").options.some(o=>o.name==="Lance gun decks"));
+ const raw=campaignFleet("obscurus","Repulsive",{"Additional shield":1},{campaign:false,tournamentRules:true});
+ const r=Roster.decode(raw),e=r.entries[0];
+ assert.equal(e.total,245);assert.equal(Reference.stats(e)[3],"3");
+ assert.equal(Reference.arms(e).find(w=>w[0].includes("Dorsal"))[1],"30cm");
+ assert.doesNotMatch(warnings(r),/§2\.11|Named variant/);
+ const copy=RosterShare.decode(RosterShare.encode(raw,r));copy.entries[0].id=Roster.uuid();
+ assert.equal(Roster.decode(copy).total,245);
+ const native=build("black",[ship("Repulsive",{"Additional shield":1,"45cm dorsal lances":1})]).entries[0];
+ assert.equal(native.total,255);assert.equal(Reference.stats(native)[3],"3");
+ assert.equal(Reference.arms(native).find(w=>w[0].includes("Dorsal"))[1],"45cm");
+});
+test("Cross-faction variants · named upgrades stay local, class and mandatory options remain available",()=>{
+ const available=(a,id,name,mode)=>{
+  const f=find(a,id,mode),o=f.options.find(o=>o.name===name);
+  return !!o&&Roster.maximum(o,{form:f,counts:f.options.map(()=>0)},{army:a})>0;
+ };
+ for(const [id,name] of [["Mars","Targeting Matrix"],["Exorcist","30cm batteries"],
+  ["Overlord","Extra turrets"],["Dominator","Hammer of Justice"],["Lunar","Nova Cannon"],
+  ["Tyrant","Nova Cannon"],["Tyrant","45cm weapon batteries"],["Dauntless","Prow torpedoes"],["Cobra","Widowmakers"]]){
+  assert.ok(available("gothic",id,name),id);
+  for(const a of ["dominion","mechanicus","traders"])assert.equal(available(a,id,name),false,a+"/"+id);
+ }
+ assert.ok(available("armageddon","Overlord","Extra turrets","reserve"));
+ assert.ok(available("mechanicus","Overlord","Fleet Matrix Relay","reserve"));
+ assert.ok(available("dominion","Lunar","Power Ram","reserve"));
+ assert.ok(available("gothic","mLunar","Nova Cannon","mech"));
+ assert.ok(available("traders","Repulsive","Additional shield","reserve"));
+ assert.ok(!available("traders","Despoiler","Prow torpedoes","reserve"));
+ assert.ok(!available("traders","Murder","Lance gun decks","reserve"));
+ assert.ok(!available("dominion","Repulsive","Additional shield","venerable"));
+ assert.equal(Fleet.q(build("xenos",["Dauntless"]).entries[0],"Prow torpedoes"),1);
+ assert.match(warnings(tour("dominion",[ship("Overlord",{"Fleet Matrix Relay":1},"reserve")])),/§2\.11/);
+ const saved=campaignFleet("traders","Repulsive",{"45cm dorsal lances":1},{campaign:false});
+ const old=RosterShare.decode(RosterShare.encode(saved,Roster.decode(saved)));old.entries[0].id=Roster.uuid();
+ assert.match(warnings(Roster.decode(old)),/Named variant Bringer of Despair/);
+ old.entries[0].choices.find(c=>c[0]==="45cm dorsal lances")[1]=0;
+ assert.doesNotMatch(warnings(Roster.decode(old)),/Named variant/);
 });
