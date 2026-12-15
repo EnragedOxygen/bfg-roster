@@ -6,7 +6,7 @@ const Tournament=(()=>{
   const unique=new Set(["Ark","Seditio","Killer","Terminus","Fortress","Flame","Gorbag","Slamblasta","Dethdeala","Kroolboy","Hulk"]);
   const isCapital=e=>"BGHCL".includes(e.form.type)||e.form.id==="Conveyor";
   const colossal=e=>["Hulk","Fortress"].includes(e.form.id);
-  const title=r=>[r.noTournament?tr("Без турнирных правил","Tournament rules off"):tr("Турнирные правила","Tournament rules"),
+  const title=r=>[r.tournament?tr("Турнирные правила","Tournament rules"):tr("Без турнирных правил","Tournament rules off"),
     r.campaign?tr("Флот для кампании","Campaign fleet"):""].filter(Boolean).join(" · ");
 
   // A supported ship can supply its own support once. For the upper tier spend

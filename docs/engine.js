@@ -54,10 +54,10 @@ const Roster = (() => {
     if (typeof raw.title !== "string" || raw.title.length > 200 || !number(raw.budget) || raw.budget < 1 ||
         !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error(t("Проверьте название, лимит очков и состав ростера."));
     const ids = new Set();
-    for (const key of ["noTournament","campaign"]) {
+    for (const key of ["tournamentRules","noTournament","campaign"]) {
       if (raw[key] !== undefined && typeof raw[key] !== "boolean") throw new Error(tr("Некорректный режим игры.","Invalid game mode."));
     }
-    const roster = {army: raw.army, budget: raw.budget, noTournament:!!raw.noTournament, campaign:!!raw.campaign, entries: [], messages: [], total: 0};
+    const roster = {army: raw.army, budget: raw.budget, campaign:!!raw.campaign, entries: [], messages: [], total: 0};
     const sections = ARMIES.get(raw.army).sections;
     for (const item of raw.entries) {
       const section = sections.find(s=>s.name===item.section);
@@ -129,7 +129,7 @@ const Roster = (() => {
       const entries = roster.entries.map(e => e.form.countsAs ? {...e, section:e.form.countsAs} : e);
       roster.messages.push(...army.validate({...roster, entries}, army).map(catalogueText));
     }
-    if(!roster.noTournament)roster.tournament=Tournament.inspect(roster);
+    if(raw.tournamentRules)roster.tournament=Tournament.inspect(roster);
     const scenarioNotes=Scenarios.apply(roster,raw.scenario);
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));

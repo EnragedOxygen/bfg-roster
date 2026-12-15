@@ -3,7 +3,7 @@ I18n.select("en");
 const assert=require("node:assert/strict");
 const test=require("node:test");
 const find=(a,id,m)=>Fleet.fleets[a].find(f=>f.id===id&&(!m||m===f.mode));
-function build(a,items,budget=750,mode={noTournament:true}){
+function build(a,items,budget=750,mode={}){
  const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),mode);
  for(const spec of items){
   const [id,mode,opts={}]=typeof spec==="string"?[spec]:spec;
@@ -811,7 +811,6 @@ test("Group ruling 8 · paid Xeno Gravhooks, combined squadron limits, profiles 
   assert.deepEqual(Reference.escorts(r.entries[0]).map(h=>[h.name,h.arms.length]),[["Defence Monitor",2],["Fireship",0]]);
   assert.equal(quota(r,"E").support,0);
   const raw=Roster.create("xenos","Blackship",750);
-  raw.noTournament=true;
   const f=r.entries[0].form,item=Roster.add(raw,f.section,f);
   for(const [name,n] of Object.entries({...tech,...officer,...hooks}))item.choices.find(c=>c[0]===name)[1]=n;
   const restored=RosterShare.decode(RosterShare.encode(raw,r));
@@ -937,11 +936,24 @@ test("Group ruling 15 · Planetary Assault uses complete blocks of 1,500 points"
   }
 });
 
-// Older cases use the skirmish toggle to isolate the original fleet-list checks.
-// The production default below also exercises §2.2–2.12 and no implicit campaign.
-const tour=(a,items,budget=1250,flags={})=>build(a,items,budget,flags);
+const tour=(a,items,budget=1250,flags={})=>build(a,items,budget,{...flags,tournamentRules:true});
+test("Tournament checks require an explicit opt-in, including older links and JSON",()=>{
+  const raw=Roster.create("gothic");
+  assert.equal(Roster.decode(raw).tournament,undefined);
+  assert.equal(Roster.decode({...raw,noTournament:true}).tournament,undefined);
+  assert.throws(()=>Roster.decode({...raw,tournamentRules:"false"}),/Invalid game mode/);
+  for(const mask of [0,1,2,3]){
+    const old=RosterShare.decode("#f1=c.yq.QkJHTSDCtyBwLiAyMTY.U3VwcG9ydCDCtyAzIENhcm5hZ2U."+mask+"~1p.4q~0~0~1i.4p~4g.4n.6e");
+    old.entries.forEach(e=>e.id=Roster.uuid());
+    const ordinary=Roster.decode(old);
+    assert.equal(ordinary.campaign,!!(mask&2));
+    assert.equal(ordinary.tournament,undefined);
+    assert.doesNotMatch(warnings(ordinary),/§2.10/);
+    assert.match(warnings(Roster.decode({...old,tournamentRules:true})),/§2.10/);
+  }
+});
 test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links and reports",()=>{
-  for(const flags of [{},{noTournament:true},{campaign:true},{noTournament:true,campaign:true}]){
+  for(const flags of [{},{tournamentRules:true},{campaign:true},{tournamentRules:true,campaign:true}]){
     const raw=Object.assign(Roster.create("gothic","Modes",1500),flags);
     const f=find("gothic","Dominator");
     for(let i=0;i<2;i++)Roster.add(raw,f.section,f);
@@ -954,9 +966,9 @@ test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links a
       assert.deepEqual(saved.scenario,r.scenario);
       assert.equal(warnings(saved),warnings(r));
       assert.equal(/Commander required/.test(warnings(saved)),!flags.campaign);
-      assert.equal(/§2.7/.test(warnings(saved)),!flags.noTournament);
-      assert.equal(/Non-standard format/.test(saved.reminders.join(" ")),!flags.noTournament);
-      assert.equal(!!saved.tournament,!flags.noTournament);
+      assert.equal(/§2.7/.test(warnings(saved)),!!flags.tournamentRules);
+      assert.equal(/Non-standard format/.test(saved.reminders.join(" ")),!!flags.tournamentRules);
+      assert.equal(!!saved.tournament,!!flags.tournamentRules);
       const prefs=RosterReport.defaults,html=RosterReport.html(RosterReport.build(copy,saved,prefs),prefs);
       assert.ok(html.includes(Tournament.title(saved)));
       assert.ok(Roster.format(copy,saved).includes(Tournament.title(saved)));
@@ -969,7 +981,7 @@ test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links a
     const r=tour(a,[id],1250,{campaign:true});
     assert.doesNotMatch(warnings(r),/Commander required|Warmaster required|Veneratus on board|Kor’O required|Veteran Rogue Trader required|Supreme Admiral or Hero required|Ld 9 Warmaster/);
   }
-  assert.match(warnings(tour("gothic",["Emperor"],750,{campaign:true,noTournament:true})),/Battleships/);
+  assert.match(warnings(build("gothic",["Emperor"],750,{campaign:true})),/Battleships/);
 });
 test("BBGM 415 §§2.4,2.6 · squadrons and capital ships use actual assignments",()=>{
   const units=["Lunar","Lunar","Lunar",...squad(2,"Sword",{Squadron:1}),...squad(2,"Cobra",{Squadron:2})];
@@ -1027,7 +1039,7 @@ test("BBGM 415 §2.10 · a supported ship can support another, no reuse of its o
   const pair=["Hades","Repulsive"];
   const three=[...squad(3,"Carnage"),...pair];
   assert.match(warnings(tour("black",three)),/§2.10.*need 4, have 3/);
-  assert.doesNotMatch(warnings(tour("black",three,1250,{noTournament:true})),/§2.10/);
+  assert.doesNotMatch(warnings(build("black",three,1250)),/§2.10/);
   assert.doesNotMatch(warnings(tour("black",["Carnage",...three])),/§2.10/);
   assert.match(warnings(tour("black",["Desolator","Repulsive",...squad(5,"Carnage")])),/§2.10.*need 6/);
   assert.match(warnings(tour("gothic",["Mars","Emperor",...squad(3,"Lunar")])),/§2.10.*need 4/);
@@ -1042,7 +1054,7 @@ test("Batch escort purchase · common equipment and squadron, independent IDs an
   const raw=Roster.create("dark"),f=find("dark","Corsair");
   const items=Roster.addEscorts(raw,f,3,{Squadron:7,Impaler:1});
   assert.equal(new Set(items.map(x=>x.id)).size,3);
-  assert.equal(Roster.decode(raw).tournament.escorts,1);
+  assert.equal(Roster.decode({...raw,tournamentRules:true}).tournament.escorts,1);
   assert.equal(Roster.decode(raw).total,150);
   items[0].choices.find(c=>c[0]==="Squadron")[1]=8;
   assert.deepEqual(Roster.decode(raw).entries.map(e=>Fleet.q(e,"Squadron")),[8,7,7]);

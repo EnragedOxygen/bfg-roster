@@ -449,7 +449,8 @@ const RosterShare = (() => {
     return name;
   }
   function encode(raw,roster) {
-    const mask=(raw.noTournament?1:0)|(raw.campaign?2:0);
+    // Bit 1 used to disable tournament rules. Only a new explicit opt-in enables them.
+    const mask=(raw.tournamentRules?4:0)|(raw.campaign?2:0);
     const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),mask];
     if(raw.scenario)header.push(encodeText(JSON.stringify(raw.scenario)));
     const rows=[header.join(".")], seen=new Map();
@@ -480,11 +481,11 @@ const RosterShare = (() => {
     if (!hash.startsWith(prefix)) throw invalid();
     const [header,...rows]=hash.slice(prefix.length).split("~",3002);
     const fields=header.split(".");
-    if (rows.length>3000 || ![5,6].includes(fields.length) || !["0","1","2","3"].includes(fields[4])) throw invalid();
+    if (rows.length>3000 || ![5,6].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
     const [army,budget,revision,title,mask]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
       entries:[]};
-    if(mask&1)item.noTournament=true;
+    if(mask&4)item.tournamentRules=true;
     if(mask&2)item.campaign=true;
     if(fields.length===6)item.scenario=JSON.parse(decodeText(fields[5]));
     for (const row of rows) {

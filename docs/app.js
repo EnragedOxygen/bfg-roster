@@ -391,9 +391,9 @@
       esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
       raw.budget + '"></label>' +
       '<fieldset class="game-modes"><legend>'+tr("Правила флота","Fleet rules")+'</legend>'+
-      '<label><input type="checkbox" id="no-tournament"'+(raw.noTournament?' checked':'')+'>'+tr("Отключить турнирные правила","Disable tournament rules")+'</label>'+
-      '<p>'+tr("По умолчанию действуют ограничения со стр. 415 BBGM. При изменении лимита очков они сохраняются.",
-        "BBGM p. 415 applies by default. Changing the points limit keeps the same restrictions.")+'</p>'+
+      '<label><input type="checkbox" id="tournament-rules"'+(raw.tournamentRules?' checked':'')+'>'+tr("Включить турнирные правила","Enable tournament rules")+'</label>'+
+      '<p>'+tr("Добавляет проверки со стр. 415 BBGM при любом лимите очков.",
+        "Adds the checks from BBGM p. 415 at any points limit.")+'</p>'+
       '<label><input type="checkbox" id="campaign"'+(raw.campaign?' checked':'')+'>'+tr("Флот для кампании","Campaign fleet")+'</label>'+
       '<p>'+tr("Командующий флотом необязателен. Остальные проверки сохраняются.","The fleet commander is optional. Other checks still apply.")+'</p></fieldset>'+
       '<label class="field">'+tr("Сценарные покупки","Scenario purchases")+'<select id="scenario"><option value="">'+tr("Без сценария","No scenario")+'</option>'+
@@ -738,7 +738,8 @@
     const budget = $("budget").valueAsNumber, title = $("roster-title").value.trim();
     if (!Number.isSafeInteger(budget) || budget <= 0) return;
     raw.title = title; raw.budget = budget;
-    if($("no-tournament").checked)raw.noTournament=true;else delete raw.noTournament;
+    delete raw.noTournament;
+    if($("tournament-rules").checked)raw.tournamentRules=true;else delete raw.tournamentRules;
     if($("campaign").checked)raw.campaign=true;else delete raw.campaign;
     const scenario=$("scenario").value;
     if(scenario){
