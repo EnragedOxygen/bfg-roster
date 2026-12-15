@@ -2,15 +2,33 @@
 const Reference=(()=>{
  const {q,quotas,gubbin}=Fleet;
  const names=()=>({B:tr("Линкоры","Battleships"),C:tr("Крейсеры","Cruisers"),E:tr("Эскорты","Escorts")});
+ function quotaRows(r){
+  const rows=quotas(r).map(v=>({label:names()[v.code],support:v.support,n:v.n,free:v.free,over:v.spent>v.support,
+    marine:v.mixed?Math.floor(Math.max(v.support-v.spent,0)/2):null}));
+  if(r.army==="traders"){
+    const v=Fleet.traderSlots(r);
+    const add=(label,support,n,limit)=>rows.push({label,support,n,free:Math.max(0,limit-n),over:n>limit});
+    add("Demiurg",v.local,v.demiurg,v.limit);
+    add("Kroot Warsphere",v.local,v.kroot,v.limit);
+    add(tr("Союзный линкор","Allied battleship"),v.allies,v.battleship,Number(v.allies>=3));
+  }
+  return rows;
+ }
  function summary(r){
-  return quotas(r).map(v=>names()[v.code]+" · "+tr("штатных","native")+" "+v.support+" · "+tr("резерв","reserves")+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.mixed?" / SM "+Math.floor(Math.max(v.support-v.spent,0)/2):""));
+  const rt=r.army==="traders";
+  const support=rt?tr("в расчёте","support"):tr("штатных","native");
+  const taken=rt?tr("взято","taken"):tr("резерв","reserves");
+  return quotaRows(r).map(v=>v.label+" · "+support+" "+v.support+" · "+taken+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.marine!=null?" / SM "+v.marine:""));
  }
  function quota(r){
-  const rows=quotas(r);
+  const rows=quotaRows(r),rt=r.army==="traders";
   if(!rows.length)return "";
-  return '<details class="quotabox" open><summary>'+tr("Резервы","Reserves")+' <span>BBGM · 45</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+tr("В строю¹","Native¹")+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
-    rows.map(v=>'<tr'+(v.spent>v.support?' class="overquota"':'')+'><td>'+names()[v.code]+'</td><td>'+v.support+'</td><td>'+v.n+'</td><td>'+v.free+(v.mixed?' · SM '+Math.floor(Math.max(0,v.support-v.spent)/2):'')+'</td></tr>').join("")+
-    '</tbody></table><p>¹ '+tr("Только штатные корабли. На каждый резервный нужно три того же класса. Лимиты флота проверяются отдельно.","Only native ships count. Each reserve needs three of its class. Fleet limits apply separately.")+
+  const explanation=rt?tr("Каждые 3 своих крейсера дают по одному месту для резервного крейсера, Demiurg и Kroot. Три покупки из этих категорий в сумме открывают один союзный линкор. Максимум один Stronghold.",
+    "Every 3 Rogue Trader cruisers allow one reserve cruiser, one Demiurg and one Kroot Warsphere independently. Three purchases from these categories combined unlock one allied battleship. Maximum one Stronghold."):
+    tr("Только штатные корабли. На каждый резервный нужно три того же класса. Лимиты флота проверяются отдельно.","Only native ships count. Each reserve needs three of its class. Fleet limits apply separately.");
+  return '<details class="quotabox" open><summary>'+tr("Резервы","Reserves")+' <span>BBGM · '+(rt?"186":"45")+'</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+(rt?tr("В расчёте¹","Support¹"):tr("В строю¹","Native¹"))+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
+    rows.map(v=>'<tr'+(v.over?' class="overquota"':'')+'><td>'+v.label+'</td><td>'+v.support+'</td><td>'+v.n+'</td><td>'+v.free+(v.marine!=null?' · SM '+v.marine:'')+'</td></tr>').join("")+
+    '</tbody></table><p>¹ '+explanation+
     (r.army==="calixis"?tr(" Для Space Marines в Calixis нужно два. Квота общая."," Calixis Space Marines use two instead, from the same pool."):"")+'</p></details>';
  }
  function headers(e){return ["Type / Hits","Speed","Turns","Shields","Armour",e.form.race==="TY"?"Spores":"Turrets"];}
@@ -84,6 +102,7 @@ const Reference=(()=>{
     if(has("Lance gun decks")&&/Weapons Battery/i.test(name))return [[name,"45cm","4",row[3]],[name.split(" ")[0]+" Lance Battery","45cm","2",row[3]]];
     if(has("Dorsal lance")&&id!=="Slayer"&&/Prow Torpedo/i.test(name))return [];
     if(/launch bay/i.test(name)){
+        if(id==="mDictator")row[1]="Furies: 30cm / Starhawks: 20cm";
         if(e.form.fleet==="nemesis")row[1]="Furies: 30cm / Marauders: 20cm / Sharks: 30cm";
         if(has("Shark Assault Boats")||has("Ordo Xenos Stormtroopers"))row[1]+=" / Sharks: 30cm";
         if(has("Assault Karrier"))row[1]="Assault Boats: 30cm";
@@ -156,17 +175,22 @@ const Reference=(()=>{
    Serpent:a==="calixis"?"Calixis · 0–2.":"Reserve Battlecruiser · 0–1.",
    Vanguard:"1 per 1,500 pts or part thereof. No reserve slot.",
    Fortress:"1 per full 1,250 pts of the game limit. No commander.",
-   Blackship:a==="xenos"?"Up to 1,000 pts: 0–1. Above 1,000 pts: 1 required, maximum 2 for Puritans without a Combined Squadron.":"One per Hereticus detachment.",
+   Blackship:a==="xenos"?"Up to 1,000 pts: 0–1. Above 1,000 pts: 1 required, maximum 2 for Puritans without a Combined Squadron.":"Hereticus · choose a detachment or command of the main fleet. Use Lead main fleet for a Blackship flagship.",
    Flame:"Aspect Warrior Fighting Crew included (p. 247).",
    Dethroner:a==="black"?"Battleship · 1 per 3 cruisers or heavy cruisers. No reserve slot.":"Warhost Nemesis · 0–1, reduced launch bays.",
    Desecrator:"Battleship · 1 per 3 cruisers or heavy cruisers. No reserve slot.",
-   Punisher:f.mode==="marshal"?"Arbites Marshal · 0–3.":"1 per 1,000 pts or part thereof.",
+   Punisher:f.mode==="marshal"?"Arbites Marshal · No reserve slot. Maximum three Punishers across the fleet.":"1 reserve per 1,000 pts or part thereof. With Arbites Marshal, maximum three Punishers across the fleet.",
    Avenger:["bastion","obscurus"].includes(a)?"Second Avenger needs no extra support (p. 104).":"",
    Ark:"≥ 1,000 pts · Archmagos Veneratus must command this ship.",
    Seditio:"Unique · Ultramarines only.",
    Terminus:"Mark of Nurgle included · flagship unless Planet Killer present."
   };
   if(extra[f.id])hints.push(extra[f.id]);
+  if(f.id==="Blackship")hints.push("Radical → Xenotech → Xeno Gravhooks · buy up to 2 special escorts here. Maximum one Defence Monitor. Both count towards the Combined Squadron limit (p. 165).");
+  if(a==="dominion"&&code==="C"&&f.mode!=="venerable")hints.push("0–10 cruisers across all sources, including Vanguard and reserves.");
+  if(a==="traders"&&f.mode==="merc")hints.push("Each three Rogue Trader cruisers allow one Demiurg and one basic Kroot Warsphere, in addition to the reserve cruiser. Maximum one Stronghold.");
+  if(a==="traders"&&f.mode==="reserve"&&f.type==="B")hints.push("0–1 allied battleship for three reserve cruisers, Demiurg or Kroot combined.");
+  if(a==="clanz"&&f.mode==="blood")hints.push("3–10 escorts total, including up to three captured Navy or Chaos escorts.");
   if(f.mode==="reserve"&&a==="black"){
    if(["Pagan","Heretic","Schismatic","Unbeliever"].includes(f.id))hints.push("1 of each class per 1,500 pts or part thereof.");
    if(f.id==="Apostate")hints.push("0–3 in the 13th Black Crusade.");
@@ -191,9 +215,23 @@ const Reference=(()=>{
  function source(f,esc){
   return '<a href="'+esc(f.sourceUrl)+'" target="_blank" rel="noopener">'+esc(f.note)+' ↗</a>';
  }
+ function escorts(e){
+  return Fleet.gravEscorts(e).map(h=>{
+    const {name,page}=h;
+    if(h.id==="Monitor")return {name,page,stats:["Escort/1","25cm","90°","2","6+","2"],
+      arms:[["Lance Battery","30cm","1","Front"],["Weapons Battery","30cm","8","L/F/R"]]};
+    if(h.id==="Fireship")return {name,page,stats:["Escort/1","25cm","90°","1","5+","1"],arms:[]};
+    const child={form:{...h,options:h.fit?[{name:h.fit}]:[]},counts:h.fit?[1]:[],xenolance:e.xenolance};
+    const row=stats(child);
+    row[1]="25cm";row[2]="90°";
+    return {name,page,stats:row,arms:arms(child)};
+  });
+ }
  function detail(e,esc){
   const row=stats(e);if(!row)return "";
-  const weapons=arms(e);
+  return card(e,row,arms(e),esc)+escorts(e).map(h=>'<p><strong>'+esc(h.name)+'</strong> · BBGM '+parseInt(h.page)+'</p>'+card(e,h.stats,h.arms,esc)).join("");
+ }
+ function card(e,row,weapons,esc){
   return '<div class="statline" lang="en" translate="no">'+headers(e).map((field,i)=>'<span>'+field+' <b>'+esc(row[i])+'</b></span>').join("")+'</div>'+
     (weapons.length?'<details class="armament" lang="en" translate="no"><summary>Armament · '+weapons.length+'</summary><table><thead><tr><th>System</th><th>Range</th><th>Str.</th><th>Arc</th></tr></thead><tbody>'+weapons.map(w=>'<tr>'+w.map(cell=>'<td>'+esc(cell)+'</td>').join("")+'</tr>').join("")+'</tbody></table></details>':"");
  }
@@ -205,5 +243,5 @@ const Reference=(()=>{
    r.groups.map(group=>{const e=group[0];return '<section><strong>'+esc(Roster.groupName(group))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")+
    '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';
  }
- return {summary,quota,stats,arms,exempt,headers,detail,source,render,restrictions};
+ return {summary,quota,stats,arms,escorts,exempt,headers,detail,source,render,restrictions};
 })();

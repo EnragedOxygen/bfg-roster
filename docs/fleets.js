@@ -326,7 +326,18 @@ const commandPrices={
  corsairs:"Pirate Prince:100|Eldar Hero:150",craft:"Eldar Admiral:75|Eldar Supreme Admiral:100|Eldar Hero:150",
  dark:"Dread Archon:100",waaagh:"Warlord:40",clanz:"Warlord:0",tau:"Kor’el:50|Kor’O:80"
 };
-function setup(f) {
+const xenolances="Particle Lances|Magma Lances|Long Range Lances|Impaler Lances|Phantom Lances|Pulsar Lances";
+ // BBGM p. 165. Hooked escorts are bought with their host, outside normal fleet slots.
+ const hookChoices=Object.values(hulls).filter(h=>h.type==="E"&&
+   (["EL","OR","TA","CH","SM"].includes(h.race)||h.id==="Xenos")).flatMap(h=>{
+   if(h.id==="Shadowhunter")return ["Phantom lance","Weapons battery"].map(fit=>({...h,name:h.name+" · "+fit,fit}));
+   return h.race==="SM"?{...h,name:"Renegade "+h.name}:h;
+ });
+ hookChoices.push({id:"Fireship",name:"Fireship",cost:10,page:"357"},
+   {id:"Monitor",name:"Defence Monitor",cost:60,page:"356"});
+ const gravEscorts=e=>e.form.id==="Blackship"?e.form.options.filter((o,i)=>o.escort&&e.counts[i]).map(o=>o.escort):[];
+ const usesLance=e=>e.form.id==="Xenos"||gravEscorts(e).some(h=>h.id==="Xenos");
+ function setup(f) {
  const {id,type,fleet:a,mode:m,race,options:o}=f;
  const native=m==="native",is=k=>keys(k).includes(id),inFleet=inLists.includes(a),smFleet=["crusade","dominion","knights"].includes(a);
  const add=(name,cost=0,extra={})=>o.push({name,cost,...extra});
@@ -372,7 +383,7 @@ function setup(f) {
           {conditional:true,configuration:true,limit:e=>Number(!!selected(e,"Xenotech")),note:"p. 178"});
       }
  }
- if(id==="Xenos")pick("Xenolance roll","Particle Lances|Magma Lances|Long Range Lances|Impaler Lances|Phantom Lances|Pulsar Lances",0,1,{note:"One D6 result for all Xenos Vessels · p. 182"});
+ if(id==="Xenos")pick("Xenolance roll",xenolances,0,1,{note:"One D6 result for all Xenos Vessels · p. 182"});
     if(a==="mechanicus"&&native&&cap(f)&&id!=="Ark")
       pick("Archmagos Gift","Emergency Energy Reserves|Advanced Engines|Repulsor Shielding|Fleet Defence Turrets|Gyro-Stabilized Targeting Matrix|Augmented Weapon Relays",0,1,
         {conditional:true,configuration:true,limit:e=>Number(!!commander(e)),note:"Archmagos · pp. 133, 149"});
@@ -397,11 +408,21 @@ function setup(f) {
  }
  if(id==="Blackship"){
       if(m==="het")add("Lead main fleet",75,{note:"Fleet commander instead of detachment · p. 168"});
-      add("Radical · Xenotech",5);
+      add("Radical");
+      add("Radical · Xenotech",5,{conditional:true,configuration:true,limit:e=>q(e,"Radical")});
       pick("Xenotech system","Gravitic launcher|Xeno Gravhooks|Cloaking System|Mimic Engine|Long Range Sensors|Advanced Drive Technology|Advanced Shielding|Ship Defence Grid|Defence Pulse Generator|Advanced Targeting Matrix",0,1,
         {conditional:true,configuration:true,limit:e=>q(e,"Radical · Xenotech"),note:"Record 2D6 result or Lord Inquisitor’s selection · p. 165"});
+      for(const slot of [1,2]){
+        const group="Gravhook "+slot;
+        for(const escort of hookChoices)add(group+" · "+escort.name,escort.cost,{
+          group,escort,label:escort.name,mountChoice:true,configuration:true,conditional:true,
+          limit:e=>Number(!!q(e,"Radical")&&!!q(e,"Radical · Xenotech")&&!!q(e,"Xeno Gravhooks")&&
+            (escort.id!=="Monitor"||!q(e,"Gravhook "+(3-slot)+" · Defence Monitor")))
+        });
+      }
+      pick("Xenolance roll",xenolances,0,1,{conditional:true,configuration:true,limit:e=>Number(usesLance(e))});
     }
- if(id==="Blackship"||o.some(v=>v.name.includes("Inquisitor")))add("Radical");
+ if(id!=="Blackship"&&o.some(v=>v.name.includes("Inquisitor")))add("Radical");
  if(a==="xenos"&&native&&race==="IN"&&cap(f))add(type==="C"?"Dorsal bombardment cannon":"Prow bombardment cannon",id==="Dauntless"?0:type==="C"?10:5);
  if(a==="dominion"&&m==="reserve"&&"BGH".includes(type)){add("Space Marine Captain",25);add("Honor Guard",10);}
  if(a==="dominion"&&id==="Vanguard")add("Terminator Boarding Party",15);
@@ -536,17 +557,17 @@ function setup(f) {
       }
       if(race!=="TY"&&(bays.length||is("Protector Emissary"))){
         // Use the fitted bays before replacing the payload. A removed bay never earns a refit.
-        if(pool(type)==="C"&&type!=="G"&&(bays.some(row=>parseInt(row[2]))||is("Protector Emissary")))
-          add("Orbital mines",0,{note:"5 pts / bay · p. 31",...conditional(e=>mineBays(e)>0&&!q(e,"Torpedo bombers")),
+        if(pool(type)==="C"&&type!=="G"&&(bays.some(row=>parseInt(row[2]))||is("Protector Emissary Hammer")))
+          add("Orbital mines",0,{note:id==="Hammer"?"4 bays at maximum capacity · pp. 31, 275":"5 pts / bay · p. 31",...conditional(e=>mineBays(e)>0&&!q(e,"Torpedo bombers")),
             price:(n,e)=>n*5*mineBays(e)});
-        if(bays.some(canBomb)||id==="Protector")add("Torpedo bombers",["EL","DE","TA"].includes(race)?15:10,{
+        if(bays.some(canBomb)||is("Protector mDictator"))add("Torpedo bombers",["EL","DE","TA"].includes(race)?15:10,{
           note:"p. 34",...conditional(e=>!is("Bastion Stronghold")&&!q(e,"Orbital mines")&&Reference.arms(e,true).some(canBomb))});
       }
     }
     if(type==="E"&&native&&a!=="mechanicus"&&fleets[a].some(h=>h.mode==="det"))add("RT auxiliary");
  if(type==="E"||id==="Rok"||["pirates","traders"].includes(a)&&type==="T"&&id!=="Conveyor")add("Squadron",0,{max:99,note:"0 = auto · same number = same squadron"});
  if(cap(f)&&race!=="TY")add("Squadron",0,{max:99,note:"0 = independent · capital ships only · p. 39"});
- if(m==="det"||id==="Blackship")add("Combined Squadron",0,{max:99,note:"0 = separate · enter the escort Squadron number · pp. 165, 179"});
+ if(m==="det"||id==="Blackship")add("Combined Squadron",0,{max:99,note:id==="Blackship"?"Enter the Squadron number for regular escorts. Gravhook escorts join automatically · p. 165":"0 = separate · enter the escort Squadron number · p. 179"});
  if(a==="traders"&&id==="Cargo")add("Transport role",0,{note:"Exempt from the RT escort squadron limit · p. 186"});
  if(tau.includes(a)&&is("Explorer Merchant Emissary Protector Custodian Orca Warden Dhow")){
   add("Carrier",0,{max:3000,note:"Gravitic hooks · 0 = auto · pp. 307, 313–314"});
@@ -568,7 +589,8 @@ const hasPrioress=r=>r.entries.some(e=>q(e,"Sororitas Prioress")&&!q(e,"Radical"
 const gubbin=(e,name)=>!!q(e,name)||!!e.gubbins?.includes(name);
   const canBomb=row=>/launch bay/i.test(row[0])&&/Starhawks?|Doomfires?|Phoenix|Marauders?|Eagles?|Mantas?|Bombers?|Razorwing|Bommerz/i.test(row[1]);
   const mineBays=e=>q(e,"Thunderhawks")||q(e,"Thunderhawk gunships")||q(e,"Assault Karrier")?0:
-    Reference.arms(e,true).reduce((sum,row)=>sum+(/launch bay/i.test(row[0])?parseInt(row[2])||0:0),0);
+    Reference.arms(e,true).reduce((sum,row)=>sum+(/launch bay/i.test(row[0])?
+      (e.form.id==="Hammer"?4:parseInt(row[2])||0):0),0);
   const hasTubes=e=>Reference.arms(e).some(row=>/torpedo/i.test(row[0]));
 const marks={"World Eaters":"Khorne","Emperor’s Children":"Slaanesh","Thousand Sons":"Tzeentch","Death Guard":"Nurgle","Other Legion":undefined};
 function checkShip(e){
@@ -603,6 +625,11 @@ function checkShip(e){
  requires(need===henchmen,"Inquisitorial henchmen · "+henchmen+" / "+need);
  if(has("Radical"))requires(need||a==="xenos"&&(cmd||id==="Blackship"),"Radical · select an Inquisitor.");
  if(has("Radical · Xenotech"))requires(has("Radical"),"Xenotech · Radical only");
+    if(id==="Blackship"){
+      const hooks=gravEscorts(e);
+      if(hooks.length)requires(has("Xeno Gravhooks")&&has("Radical · Xenotech")&&has("Radical"),"Special escorts require Xeno Gravhooks (p. 165).");
+      requires(hooks.filter(h=>h.id==="Monitor").length<=1,"Xeno Gravhooks · maximum one Defence Monitor (p. 165).");
+    }
  if(["Kill","Terror","Basha"].includes(id)&&has("Boarding Torpedoes"))requires(has("Torpedo launcha"),"Boarding Torpedoes · Torpedo launcha required.");
  if(id==="Conveyor"){
   requires(cmd,"High Conveyor · Veteran Rogue Trader required.");
@@ -641,7 +668,18 @@ function checkShip(e){
 }
 const isReserve=h=>["reserve","marine","mech","borrow","det","ta"].includes(h.mode);
 const native=e=>e.form.mode==="native";
-function quotas(r){
+// Each trio of domestic RT cruisers supports three independent purchases.
+ function traderSlots(r){
+  const count=fn=>r.entries.filter(e=>fn(e.form)).length;
+  const local=count(f=>f.mode==="native"&&"CL".includes(f.type));
+  const reserve=count(f=>isReserve(f)&&pool(f.type)==="C");
+  const demiurg=count(f=>f.mode==="merc"&&["Bastion","Stronghold"].includes(f.id));
+  const kroot=count(f=>f.mode==="merc"&&f.id==="Kroot");
+  const allies=reserve+demiurg+kroot;
+  const battleship=count(f=>isReserve(f)&&f.type==="B");
+  return {local,limit:Math.floor(local/3),reserve,demiurg,kroot,allies,battleship};
+ }
+ function quotas(r){
  const a=r.army,all=r.entries;
  const rows=[];
  for(const code of ["B","C","E"]){
@@ -674,7 +712,7 @@ function validate(r) {
  const support=e=>!["ally","het","marshal","demi","guest"].includes(e.form.mode)&&e.form.id!=="Blackship";
  const CL=by("CL",support),H=by("H"),G=by("G"),B=by("B"),E=by("E"),C=by("CL");
  const officers=["Chaos Lord","Renegade Captain","Lead main fleet","Veteran Rogue Trader","Space Marine Captain","Farseer","Hive Mind Influence","Hive Mind Imperative"];
-    const actual=e=>e.total-e.form.options.reduce((s,o,i)=>s+(["Commander","Re-rolls","Fleet re-rolls","Detachment commander","Allied commander"].includes(o.group)||officers.includes(o.name)||o.retinue?Roster.optionCost(o,e.counts[i],e,r):0),0);
+    const actual=e=>e.total-e.form.options.reduce((s,o,i)=>s+(["Commander","Re-rolls","Fleet re-rolls","Detachment commander","Allied commander"].includes(o.group)||officers.includes(o.name)||o.retinue||o.escort?Roster.optionCost(o,e.counts[i],e,r):0),0);
  function flagship(group,leader){if(leader)check(group.every(e=>actual(e)<=actual(leader)),tr("Командующий должен быть на самом дорогом корабле.","The commander must be on the most expensive ship."));}
  if(!all.length)return [];
     // Preserve roster order for ties, including after sharing or importing.
@@ -682,9 +720,9 @@ function validate(r) {
     const flagshipChoice=all.find(e=>q(e,"Sepulchre")||q(e,"Main Pirate Captain"))||
       highest(cmds)||highest(all.filter(e=>!q(e,"Ghostship")&&e.form.id!=="Fortress"&&!q(e,"Daemonship")));
     if(flagshipChoice)flagshipChoice.flagship=true;
-    const lance=distinct(all.filter(e=>e.form.id==="Xenos").map(e=>selected(e,"Xenolance roll")?.name).filter(Boolean));
+    const lance=distinct(all.filter(usesLance).map(e=>selected(e,"Xenolance roll")?.name).filter(Boolean));
     check(lance.length<=1,"Xenos Vessels · one shared Xenolance roll (p. 182).");
-    if(lance.length===1)for(const e of all)if(e.form.id==="Xenos")e.xenolance=lance[0];
+    if(lance.length===1)for(const e of all)if(usesLance(e))e.xenolance=lance[0];
  if(!["harvest","hive","vanguard"].includes(a)){
   const required=["black","legion"].includes(a)?1:mechanicus?Number(budget>=1000):a==="clanz"?part(500):a==="waaagh"?Number(budget>=500):Number(budget>750);
   const allowed=ork.includes(a)?part(500):a==="pirates"?Math.min(3,part(500)):1;
@@ -710,11 +748,15 @@ function validate(r) {
  }
  if(mode("het")){
       if(times("Lead main fleet")&&by("E",e=>e.form.mode==="het"))check(all.some(e=>q(e,"Lead main fleet")&&q(e,"Combined Squadron")),"Hereticus · the fleet commander’s personal escorts must join the Combined Squadron (p. 168).");
-  const escorts=by("E",e=>e.form.mode==="het");
+  const escorts=by("E",e=>e.form.mode==="het")+all.reduce((s,e)=>s+gravEscorts(e).length,0);
   check(count("Blackship")===1&&(!escorts||escorts>=(times("Lead main fleet")?1:2)&&escorts<=6),"Hereticus · 1 Blackship, 0 or 2–6 escorts");
  }
- if(mode("marshal"))check(times("Arbites Marshal")&&mode("marshal")<=3,"Arbites Marshal · 0–3 Punishers");
- if(a==="xenos"||mode("het")||times("Hereticus Inquisitor")+times("Hereticus Lord Inquisitor")){
+ if(mode("marshal"))check(times("Arbites Marshal"),"Punisher · Arbites Marshal required (p. 168).");
+ if(times("Arbites Marshal"))max("Punishers · Arbites Marshal (all sources)",count("Punisher"),3);
+ const hereticus=times("Hereticus Inquisitor")+times("Hereticus Lord Inquisitor");
+ if(hereticus&&mode("het"))check(!all.some(e=>e.form.mode!=="het"&&commander(e)?.name.startsWith("Hereticus")),
+    "Ordo Hereticus · choose either the main fleet commander or a Blackship detachment (p. 168).");
+ if(a==="xenos"||mode("het")||hereticus){
   if(times("Radical"))check(all.filter(e=>e.form.id==="Blackship"||commander(e)?.name.includes("Inquisitor")).every(e=>q(e,"Radical")),"Inquisition · choose the same alignment for all Inquisitors and Blackships (p. 165).");
       if(times("Radical"))check(!sm&&!times("Sororitas Prioress")&&!times("Fanatical Crusader")&&!times("Arbites Marshal"),"Radical · no Space Marines or Puritan retinue.");
   else check(!mode("det")&&!alien&&!times("Daemonhost")&&!times("Cartel Crimelord"),"Puritan · no xenos, Rogue Traders or Crimelord.");
@@ -849,14 +891,14 @@ function validate(r) {
       if(e.form.race==="SM"&&count("Barge"))check(e.form.id==="Barge","Allied Master of the Fleet · assign to Battle Barge (p. 162).");
       if(e.form.race==="TA"&&count("Custodian"))check(e.form.id==="Custodian"&&q(e,"Kor’O"),"Allied Kor’O · assign to Custodian (p. 313).");
     }
-  const local=by("CL",native);
+  const {local,limit:slots,demiurg,kroot,allies,battleship}=traderSlots(r);
   max("Capital ships",C+G+H+count("Stronghold Conveyor"),12);
   check(2*count("Exploration tEndeavour")>=local,"≥ 50% Exploration / RT Endeavour");
   check(count("Transport Freighter Cargo")||count("Conveyor")&&!times("Heavy Transport")&&!times("Repair Tender")&&!times("Fuel Tanker"),"Transport capacity required.");
   limit("Conveyor",budget>=1000?1:0);limit("Stronghold",1);
-  max("Demiurg",count("Stronghold Bastion"),Math.floor(local/3));
-  limit("Kroot",local>=3?1:0);
-  max("Allied battleship",by("B",e=>isReserve(e.form)),by("GHCL",e=>isReserve(e.form))>=3?1:0);
+  max("Demiurg",demiurg,slots);
+  max("Kroot Warsphere",kroot,slots);
+  max("Allied battleship",battleship,allies>=3?1:0);
   max("Auxiliaries",mode("aux"),6);
   max("RT escort squadrons · p. 186",r.squadrons.rtCount,local);
   for(const human of [true,false]){
@@ -925,6 +967,7 @@ function composition(e){
     if(e.carrier)options.push("Carrier #"+e.carrier+(e.parentName?" · "+e.parentName:""));
  if(e.widowmakers&&!q(e,"Widowmakers"))options.push("Widowmakers");
  if(e.combined)options.push("Combined Squadron "+e.combined);
+    if(gravEscorts(e).length&&!q(e,"Combined Squadron"))options.push("Combined Squadron");
  if(e.inheritedLegion)options.push(e.inheritedLegion+" (Warmaster)");
  if(e.crewShared)options.push("Crew Skill · shared");
  return [native(e)?types[e.form.type]:e.section,...options].join(" · ");
@@ -949,5 +992,5 @@ for(const [id,forms] of Object.entries(fleets)){
  }
  registerArmy(id,{sections,composition,validate,prepare:r=>Squadrons.prepare(r),reminders:r=>Squadrons.reminders(r)});
 }
-return {quotas,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
+return {quotas,traderSlots,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
 })();

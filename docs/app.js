@@ -216,7 +216,7 @@
     $("score").innerHTML = '<div class="score-card"><div class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
       '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
       Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>' + t("Кораблей · ") +
-      roster.activations.length + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
+      roster.activations.reduce((n,e)=>n+1+Fleet.gravEscorts(e).length,0) + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
     $("checks").innerHTML = roster.entries.length||roster.scenario ? warningList(Roster.problems(roster)) +
       roster.reminders.map(s=>'<p class="subtle">'+esc(s)+'</p>').join("") : "";
     if (!roster.entries.length) {

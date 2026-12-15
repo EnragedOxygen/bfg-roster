@@ -746,3 +746,192 @@ test("BBGM 29, 45, 99 · automatic grouping and independent availability checks"
     }
   }
 });
+
+test("Group rulings 1–3 · bay pricing, AM Dictator payloads across all fleets",()=>{
+  const cost=opts=>build("dark",[ship("Torture",{"Launch bays":1,...opts})]).total;
+  assert.equal(cost({"Torpedo bombers":1})-cost({}),15);
+  for(const a of ["clanz","waaagh"]){
+    const r=build(a,[ship("Hammer",{"Orbital mines":1})]);
+    assert.equal(r.total,245+20);
+    assert.doesNotMatch(warnings(r),/Orbital mines/i);
+    assert.deepEqual(Reference.arms(r.entries[0]).find(w=>/Bays/.test(w[0])).slice(1,3),["Orbital Mines","D3+1"]);
+  }
+  for(const [a,forms] of Object.entries(Fleet.fleets)){
+    for(const f of forms.filter(f=>f.id==="mDictator")){
+      for(const bombers of [0,1]){
+        const r=build(a,[ship(f.id,{"Torpedo bombers":bombers},f.mode)]);
+        assert.equal(r.total,255+bombers*10);
+        assert.doesNotMatch(warnings(r),/bombers|bomber-capable/i);
+        const bays=Reference.arms(r.entries[0]).filter(w=>/Bays/.test(w[0]));
+        assert.equal(bays.length,2);
+        for(const row of bays)assert.equal(row[1],"Furies: 30cm / Starhawks: 20cm"+(bombers?" / Torpedo Bombers: 20cm":""));
+      }
+    }
+  }
+});
+test("Group ruling 4 · Dominion shares its cruiser cap, excluding a Venerable Battle Barge",()=>{
+  for(const id of ["Lunar","Vengeance","Mars"]){
+    const ten=[...squad(8,"Strike"),"Vanguard",ship(id,{},"reserve")];
+    assert.doesNotMatch(warnings(build("dominion",ten,3000)),/Cruisers · 11/);
+    assert.match(warnings(build("dominion",[...ten,"Strike"],3000)),/Cruisers · 11 \/ 10/);
+    assert.doesNotMatch(warnings(build("dominion",[...ten,ship("Mars",{},"venerable")],3000)),/Cruisers · 11/);
+  }
+});
+test("Group rulings 5–7 · Marshal cap and reserve cost, Hereticus command or detachment",()=>{
+  const officer=ship("Lunar",{"Hereticus Inquisitor":1,"Arbites Marshal":1});
+  const marshal=squad(3,"Punisher",{},"marshal");
+  const regular=ship("Punisher",{},"reserve");
+  const legal=build("gothic",[officer,...marshal],1000);
+  assert.equal(warnings(legal),"");
+  assert.equal(quota(legal).spent,0);
+  assert.match(warnings(build("gothic",marshal)),/Marshal required/);
+  const mixed=[officer,"Lunar","Lunar",regular,...marshal.slice(0,2)];
+  const three=build("gothic",mixed,1500);
+  assert.equal(warnings(three),"");
+  assert.equal(quota(three).spent,3);
+  assert.match(warnings(build("gothic",[...mixed,marshal[2]],1500)),/all sources.*4 \/ 3/);
+  for(const budget of [1000,1001]){
+    assert.equal(/Punisher · p. 167/.test(warnings(build("gothic",[regular,regular],budget))),budget===1000);
+  }
+  const het={"Hereticus Inquisitor":1,Scribe:1};
+  const det=ship("Blackship",het,"het");
+  assert.match(warnings(build("gothic",[det,ship("Lunar",het)])),/Ordo Hereticus · choose/);
+  assert.equal(warnings(build("gothic",[det,ship("Lunar",{"Fleet Admiral (Ld 8)":1})])),"");
+  assert.equal(warnings(build("gothic",[ship("Blackship",{...het,"Lead main fleet":1},"het")],1000)),"");
+});
+test("Group ruling 8 · paid Xeno Gravhooks, combined squadron limits, profiles and exports",()=>{
+  const tech={Radical:1,"Radical · Xenotech":1,"Xeno Gravhooks":1};
+  const officer={"Inquisitor (Ld 9)":1};
+  const host=opts=>ship("Blackship",{...officer,...tech,...opts});
+  const hooks={"Gravhook 1 · Defence Monitor":1,"Gravhook 2 · Fireship":1};
+  const r=build("xenos",[host(hooks)]);
+  assert.equal(warnings(r),"");
+  assert.equal(r.total,395);
+  assert.deepEqual(Reference.arms(r.entries[0]).slice(-2).map(row=>row[2]),["4","4"]);
+  assert.deepEqual(Reference.escorts(r.entries[0]).map(h=>[h.name,h.arms.length]),[["Defence Monitor",2],["Fireship",0]]);
+  assert.equal(quota(r,"E").support,0);
+  const raw=Roster.create("xenos","Blackship",750);
+  const f=r.entries[0].form,item=Roster.add(raw,f.section,f);
+  for(const [name,n] of Object.entries({...tech,...officer,...hooks}))item.choices.find(c=>c[0]===name)[1]=n;
+  const restored=RosterShare.decode(RosterShare.encode(raw,r));
+  restored.entries[0].id=Roster.uuid();
+  for(const copy of [restored,JSON.parse(JSON.stringify(raw))]){
+    const saved=Roster.decode(copy);
+    assert.equal(saved.total,395);
+    assert.deepEqual(Reference.escorts(saved.entries[0]),Reference.escorts(r.entries[0]));
+    for(const profiles of ["inline","summary"]){
+      const prefs={...RosterReport.defaults,profiles};
+      const html=RosterReport.html(RosterReport.build(copy,saved,prefs),prefs);
+      assert.match(html,/Defence Monitor · BBGM 356/);
+      assert.match(html,/Fireship · BBGM 357/);
+    }
+  }
+  const choices=f.options.filter(o=>o.group==="Gravhook 1");
+  assert.ok(choices.length>=30);
+  for(const opt of choices){
+    const single=build("xenos",[host({[opt.name]:1})]);
+    assert.equal(warnings(single),"",opt.name);
+    assert.equal(single.total,325+opt.cost);
+    const [child]=Reference.escorts(single.entries[0]);
+    assert.deepEqual(child.stats.slice(1,3),["25cm","90°"]);
+    if(opt.escort.id==="Shadowhunter")assert.equal(child.arms.length,1);
+  }
+  assert.notEqual(PROFILES[250][1],"25cm");
+  const xeno=build("xenos",[host({"Gravhook 1 · Xenos Vessel":1,"Long Range Lances":1})]);
+  assert.deepEqual(Reference.escorts(xeno.entries[0])[0].arms[0],["Long Range Lances","45cm","1","L/F/R"]);
+  assert.match(warnings(build("xenos",[host({"Gravhook 1 · Defence Monitor":1,"Gravhook 2 · Defence Monitor":1})])),/maximum one Defence Monitor/);
+  assert.match(warnings(build("xenos",[ship("Blackship",{...officer,...hooks})])),/require Xeno Gravhooks/);
+  const mix=n=>build("xenos",[host({...hooks,"Combined Squadron":2}),...squad(n,"Firestorm",{Squadron:2})]);
+  assert.equal(warnings(mix(4)),"");
+  assert.match(warnings(mix(5)),/1–6 escorts in total/);
+  const het=ship("Blackship",{...tech,"Hereticus Inquisitor":1,Scribe:1,"Gravhook 1 · Fireship":1,"Combined Squadron":1},"het");
+  assert.equal(warnings(build("gothic",[het,ship("Sword",{Squadron:1},"het")])),"");
+});
+
+test("Group ruling 9 · independent Rogue Trader allowances and one shared battleship unlock",()=>{
+  const base=n=>[ship("Exploration",{"Veteran Rogue Trader":1}),...squad(n-1,"tEndeavour"),"Transport"];
+  const reserve=ship("Lunar",{},"reserve"),demi=ship("Bastion",{},"merc"),kroot=ship("Kroot",{},"merc");
+  const emperor=ship("Emperor",{},"reserve"),strong=ship("Stronghold",{},"merc");
+  const trio=[reserve,demi,kroot];
+  const fleet=items=>build("traders",items,3000);
+  for(const [local,limit] of [[2,0],[3,1],[5,1],[6,2]]){
+    const full=[...base(local),...Array(limit).fill(trio).flat()];
+    const r=fleet(full);
+    assert.equal(warnings(r),"");
+    assert.deepEqual(Fleet.traderSlots(r),{local,limit,reserve:limit,demiurg:limit,kroot:limit,allies:3*limit,battleship:0});
+    assert.equal(quota(r).support,local);
+    assert.equal(quota(r).free,0);
+    const over=warnings(fleet([...full,...trio]));
+    assert.match(over,/native hulls required/);
+    assert.match(over,/Demiurg ·/);
+    assert.match(over,/Kroot Warsphere ·/);
+    if(limit)assert.equal(warnings(fleet([...full,emperor])),"");
+  }
+  for(const exclude of trio){
+    assert.match(warnings(fleet([...base(3),...trio.filter(s=>s!==exclude),emperor])),/Allied battleship · 1 \/ 0/);
+  }
+  assert.equal(warnings(fleet([...base(6),strong,demi,kroot,emperor])),"");
+  assert.match(warnings(fleet([...base(6),strong,strong])),/Stronghold · 2 \/ 1/);
+  const six=fleet([...base(6),...trio,...trio,emperor,emperor]);
+  assert.match(warnings(six),/Allied battleship · 2 \/ 1/);
+  assert.match(Reference.quota(six),/Demiurg.*Kroot Warsphere.*overquota.*Allied battleship/);
+  assert.match(Reference.summary(six).join(" "),/Allied battleship · support 6 · taken 2 · free 0/);
+});
+test("Group rulings 10–12 · Waaagh! thresholds, Blood Axes and Deathskullz",()=>{
+  const pair=squad(2,"Kill",{Warlord:1});
+  assert.match(warnings(build("waaagh",pair,500)),/Commanders · 2 \/ 1/);
+  assert.equal(warnings(build("waaagh",pair,501)),"");
+  const blood=(n,orks=0)=>build("clanz",[ship("Kill",{Warlord:1,"Blood Axes":1}),
+    ...squad(n,"Sword",{Squadron:1},"blood"),...squad(orks,"Brute",{Squadron:1})],500);
+  assert.match(warnings(blood(2)),/3–10/);
+  assert.equal(warnings(blood(3)),"");
+  assert.equal(warnings(blood(3,7)),"");
+  assert.match(warnings(blood(3,8)),/3–10/);
+  assert.match(warnings(blood(4)),/Blood Axes/);
+  const r=build("clanz",[ship("Kill",{Warlord:1,Deathskullz:1}),"Ravager","Savage","Brute"],500);
+  assert.equal(warnings(r),"");
+  assert.equal(r.total,290);
+  for(const e of r.entries){
+    assert.equal(Fleet.gubbin(e,"Looted Torpedoes"),true);
+    assert.doesNotMatch(JSON.stringify(Reference.arms(e)),/Heavy Gunz/i);
+  }
+  assert.equal(Reference.arms(r.entries[0]).filter(row=>/Lance Battery/.test(row[0])).length,3);
+});
+test("Group rulings 13–14 · Tau orbital-only defences, legacy imports and Ork Fireships",()=>{
+  for(const army of ["commerce","protection","waaagh","clanz"]){
+    for(const id of ["planet","defence"]){
+      const raw=Roster.create(army,"Defences",1000);
+      const html=Scenarios.controls(Roster.decode(raw),id,{},s=>s);
+      if(["commerce","protection"].includes(army)){
+        assert.match(html,/Waystation/);
+        assert.doesNotMatch(html,/Fireship|Minefield|Orbital Mine|Air Base|Defence Laser Silo|Missile Silo/);
+        raw.scenario={id,dice:3,way:1,mine:6,air:1};
+        const old=Roster.decode(raw);
+        assert.match(warnings(old),/Orbital Mine × 6 excluded/);
+        assert.match(warnings(old),/Air Base × 1 excluded/);
+        assert.equal(old.total,0);
+      }else{
+        assert.match(html,/Fireship · 10 pts/);
+        raw.scenario={id,dice:6,fireship:6};
+        const r=Roster.decode(raw);
+        assert.doesNotMatch(warnings(r),/Fireship|allowance exceeded/);
+        assert.match(r.reminders.join(" "),/60 pts · 60 pts/);
+        raw.scenario.fireship=7;
+        assert.match(warnings(Roster.decode(raw)),/Fireship · 7 \/ 6/);
+      }
+    }
+  }
+});
+test("Group ruling 15 · Planetary Assault uses complete blocks of 1,500 points",()=>{
+  for(const [a,id,transport] of [["corsairs","Eclipse","Eldar"],["craft","Wraithship","Eldar"],
+    ["dark","Torture","Slaver Corsair"],["crusade","Strike","standard"],["legion","Carnage","standard"]]){
+    for(const [budget,count] of [[1499,0],[1500,3],[2999,3],[3000,6]]){
+      const raw=Roster.create(a,"Planetary Assault",budget),f=find(a,id);
+      Roster.add(raw,f.section,f);
+      raw.scenario={id:"assault"};
+      const r=Roster.decode(raw);
+      assert.ok(r.reminders.some(s=>s.includes("Planetary Assault · "+count+" "+transport+" Transports")),a+" "+budget);
+      assert.doesNotMatch(warnings(r),/transport result/);
+    }
+  }
+});

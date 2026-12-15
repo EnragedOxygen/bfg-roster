@@ -35,7 +35,12 @@ const RosterReport = (() => {
       const stat=Reference.stats(e);
       if(stat)table(Reference.headers(e),[stat],e.name);
       const weapons=Reference.arms(e);
-      if(weapons.length)table(["Armament","Range / Speed","Strength","Arc"],weapons);
+      const heads=["Armament","Range / Speed","Strength","Arc"];
+    if(weapons.length)table(heads,weapons);
+    for(const child of Reference.escorts(e)){
+      table(Reference.headers(e),[child.stats],child.name+" · BBGM "+parseInt(child.page));
+      if(child.arms.length)table(heads,child.arms);
+    }
     }
     const withCosts = prefs.costs !== "none";
     const full = prefs.detail === "full";

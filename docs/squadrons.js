@@ -22,6 +22,7 @@ const Squadrons=(()=>{
  const different=(ships,key)=>new Set(ships.map(key)).size>1;
  const marine=e=>e.form.race==="SM"||e.form.mode==="venerable";
  const csm=e=>!q(e,"Daemonship")&&(e.form.mode==="csm"||!!q(e,"Chaos Space Marines")||e.form.fleet==="legion"&&e.form.mode==="native");
+ const combinedHost=e=>q(e,"Combined Squadron")||Fleet.gravEscorts(e).length;
  function capitals(r,check){
   const entries=r.entries.filter(e=>"BGHCL".includes(e.form.type)&&sq(e));
   for(const [id,ships] of groupBy(entries,sq)){
@@ -30,7 +31,7 @@ const Squadrons=(()=>{
    const max=type(ships[0])==="C"?4:3;
    check(!different(ships,type),prefix+"separate battleships, grand cruisers and cruisers (p. 39).");
    check(ships.length>=2&&ships.length<=max,prefix+"2–"+max+" ships (p. 39).");
-   check(!ships.some(e=>q(e,"Combined Squadron")),prefix+"a ship cannot also join a Combined Squadron.");
+   check(!ships.some(combinedHost),prefix+"a ship cannot also join a Combined Squadron.");
    if(ships.some(e=>e.form.id==="Blackship"))check(ships.every(e=>e.form.id==="Blackship"),prefix+"Blackship may only join another Blackship (p. 166).");
       check(!different(ships,e=>e.form.race==="AM"),prefix+"Mechanicus ships only (p. 133).");
    check(!different(ships,sk),prefix+"same Warlord required (p. 287).");
@@ -47,19 +48,20 @@ const Squadrons=(()=>{
  }
 
  function combined(r,escorts,check){
-  const hosts=r.entries.filter(e=>q(e,"Combined Squadron"));
+  const hosts=r.entries.filter(combinedHost);
   check(hosts.length<=1,"Only one Combined Squadron per fleet (pp. 165, 179).");
   for(const host of hosts){
    const id=q(host,"Combined Squadron"),rt=host.form.mode==="det",het=host.form.mode==="het";
-   const members=escorts.filter(e=>sq(e)===id);
-   const prefix="Combined Squadron "+id+" · ";
+   const members=id?escorts.filter(e=>sq(e)===id):[];
+    const size=members.length+Fleet.gravEscorts(host).length;
+   const prefix="Combined Squadron "+(id||"· Xeno Gravhooks")+" · ";
    const min=rt||het&&!q(host,"Lead main fleet")?2:1;
-   check(members.length>=min&&members.length<=6,prefix+min+"–6 escorts with this Squadron number.");
+   check(size>=min&&size<=6,prefix+min+"–6 escorts in total, including attached escorts.");
    if(rt){
     check(members.every(rtEscort)&&escorts.filter(rtEscort).every(e=>sq(e)===id),prefix+"use the RT detachment escorts and auxiliaries (p. 185).");
    }else{
     check(members.every(e=>["SM","IN"].includes(e.form.race)&&!rtEscort(e)&&(het?e.form.mode==="het":true)),prefix+"Imperial or Space Marine escorts from the appropriate list (pp. 165, 168).");
-    if(het)check(escorts.filter(e=>e.form.mode==="het").every(e=>sq(e)===id),prefix+"keep the Hereticus detachment together.");
+    if(het)check(escorts.filter(e=>e.form.mode==="het").every(e=>id&&sq(e)===id),prefix+"keep the Hereticus detachment together.");
 
    }
    for(const e of members)e.combined=id;
@@ -369,9 +371,9 @@ const Squadrons=(()=>{
     if(any(e=>e.form.mode==="demi"))notes.push("Demiurg · No fleet commander, fleet re-rolls or mixed squadrons (p. 310).");
     if(r.army==="traders"&&any(e=>["reserve","merc"].includes(e.form.mode)))notes.push("Veteran Rogue Trader re-rolls exclude reserves and allies (p. 186).");
     if(r.army==="pirates")notes.push("Pirate Captains · One re-roll each plus purchases. Use at most one per captain per turn. Xenos freebooters cannot use them (p. 188).");
-    if(any(e=>e.form.id==="Xenos"&&!e.xenolance))notes.push("Xenolance · Roll D6 once for all Xenos Vessels in this fleet (p. 182).");
+    if(any(e=>Fleet.usesLance(e)&&!e.xenolance))notes.push("Xenolance · Roll D6 once for all Xenos Vessels in this fleet (p. 182).");
     if(has("Random Xenotech"))notes.push("Random Xenotech · Roll D6 per upgraded Rogue Trader cruiser (p. 178).");
-    if(has("Xeno Gravhooks"))notes.push("Xeno Gravhooks · Up to two special escorts, including at most one Defence Monitor. Speed 25cm, turns 90°. Check attachments separately (p. 165).");
+    if(has("Xeno Gravhooks"))notes.push("Xeno Gravhooks · Up to two special escorts in the Combined Squadron, including at most one Defence Monitor. Replace normal movement rules with Speed 25cm and 90° turns (p. 165).");
     if(has("Radical · Xenotech"))notes.push("Xenotech · Roll 2D6 per upgraded Blackship. A Lord Inquisitor on board may choose the system (p. 165).");
     if(has("Lead main fleet"))notes.push("Ordo Hereticus · The Inquisitor commands the fleet. Each Scribe grants one fleet re-roll (p. 168).");
     if(has("Repair Tender")||has("Fuel Tanker")||has("Heavy Transport"))notes.push("Logistics Squadron · Ld 7, no transport capacity. Roll for the High Conveyor’s dorsal xenolance separately (p. 187).");

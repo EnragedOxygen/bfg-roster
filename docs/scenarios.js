@@ -25,10 +25,10 @@ const Scenarios=(()=>{
   function defences(a){
     if(a==="harvest")return {gauss:["Defence Laser Silo · Gauss Particle Whips",15,3]};
     if(["hive","vanguard"].includes(a))return markers;
-    if(["clanz","waaagh"].includes(a))return {...mines,...ground,rok:["Rok",40,4]};
+    if(["clanz","waaagh"].includes(a))return {...mines,...ground,fireship:normal.fireship,rok:["Rok",40,4]};
     if(["craft","corsairs","dark"].includes(a))return {...mines,spire:[a==="dark"?"Tormentor":"Haven",200],
       laserPlatform:["Laser Defence Platform",50],torpPlatform:["Torpedo Platform",50]};
-    if(["protection","commerce"].includes(a))return {...orbital,...mines,...ground};
+    if(["protection","commerce"].includes(a))return orbital;
     return normal;
   }
   function model(r,id){
@@ -40,7 +40,8 @@ const Scenarios=(()=>{
     const limit={raid:1000,ring:300,attackRing:600,convoy:300,fort:1000}[id];
     if(limit)require(r.budget<=limit,names[id]+" · maximum "+limit+" pts.");
     const transport=tau?"Courier":a==="dark"?"Slaver Corsair":eldar?"Eldar":"standard";
-    if(id==="attackRing")require(2*r.entries.filter(e=>e.form.type==="E").reduce((v,e)=>v+e.total,0)>=600,
+    if(id==="attackRing")require(r.entries.reduce((v,e)=>v+(e.form.type==="E"?e.total:
+    Fleet.gravEscorts(e).reduce((sum,h)=>sum+h.cost,0)),0)>=300,
       "Defensive Ring · at least 300 pts in escort squadrons (p. 65).");
     if(id==="fort")notes.push("One central Ramilies star fort. No additional defences (p. 73).");
     if(id==="ex"){
@@ -63,7 +64,10 @@ const Scenarios=(()=>{
       if(r.entries.some(e=>Fleet.commander(e)?.name.startsWith("Hereticus")))
         notes.push("Ordo Hereticus · "+rolls+" additional Transport(s) for the equal enemy limit (pp. 78, 169).");
       if(ty||a==="traders")notes.push("No free transports (p. 78).");
-      else if(eldar||pods)notes.push("3 "+transport+" Transports per 1,500 pts · Ld "+(eldar?7:6)+" (p. 78).");
+      else if(eldar||pods){
+        const count=3*Math.floor(r.budget/1500);
+        notes.push("Planetary Assault · "+count+" "+transport+" Transports · 3 per full 1,500 pts · Ld "+(eldar?7:6)+" (p. 78).");
+      }
       else{
         const n=Math.ceil(r.budget/750);
         notes.push("Record "+n+" D6 result(s) from p. 78. Free transports · Ld 6.");
@@ -83,7 +87,7 @@ const Scenarios=(()=>{
         Object.assign(fields,defences(a));
         notes.push("Separate defence allowance. Zero dice sum uses random defences from p. 361. Record paid purchases only.");
         if(id==="defence")notes.push("Up to 25% of regular fleet points may also buy defences (p. 75).");
-        if(tau)notes.push("Include one Waystation. Each core supports up to four additional modules (p. 302).");
+        if(tau)notes.push("Tau orbitals only. Include one Waystation. Each core supports up to four additional modules (p. 302).");
       }
     }
     return {fields,notes,errors,def,ty,rolls};
@@ -99,7 +103,13 @@ const Scenarios=(()=>{
     let cost=0;
     for(const [key,n] of Object.entries(scenario)){
       if(key==="id")continue;
-      if(!Object.hasOwn(fields,key)||!Number.isSafeInteger(n)||n<0||n>99999)invalid();
+      if(!Number.isSafeInteger(n)||n<0||n>99999)invalid();
+      // Keep old Tau saves readable. Excluded assets never consume the defence allowance.
+      if(fields.way&&(Object.hasOwn(mines,key)||Object.hasOwn(ground,key))){
+        if(n)errors.push("Tau · "+normal[key][0]+" × "+n+" excluded. Reapply scenario settings to remove it (p. 302).");
+        continue;
+      }
+      if(!Object.hasOwn(fields,key))invalid();
       const [name,price,max]=fields[key];
       if(n>max)errors.push(name+" · "+n+" / "+max);
       if(n&&key!=="dice")choices.push(n+" × "+name);
