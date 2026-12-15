@@ -1,4 +1,4 @@
-const fs=require("fs"),vm=require("vm"); for(const name of ["i18n","engine","ships","fleets","squadrons","scenarios","reference","tournament","roster-share","roster-report"])vm.runInThisContext(fs.readFileSync("docs/"+name+".js","utf8"),{filename:name});
+const fs=require("fs"),vm=require("vm"); for(const name of ["i18n","engine","ships","fleets","campaign","squadrons","scenarios","reference","tournament","roster-share","roster-report"])vm.runInThisContext(fs.readFileSync("docs/"+name+".js","utf8"),{filename:name});
 I18n.select("en");
 const assert=require("node:assert/strict");
 const test=require("node:test");
@@ -1074,4 +1074,126 @@ test("Batch escort purchase · common equipment and squadron, independent IDs an
   assert.throws(()=>Roster.addEscorts(raw,f,3000,{}));
   raw.entries.shift();
   assert.equal(Roster.decode(raw).total,100);
+});
+
+// Campaign data is stored alongside, never instead of, skirmish purchases.
+function campaignFleet(a,id,opts={},extra={}){
+ const raw=Object.assign(Roster.create(a,"Campaign",750),{campaign:true,tournamentRules:false},extra);
+ const f=find(a,id),item=Roster.add(raw,f.section,f);
+ for(const name in opts)item.choices.find(c=>c[0]===name)[1]=opts[name];
+ return raw;
+}
+test("BBGM 369, 373, 378 · free player, rank thresholds in both directions and skirmish restoration",()=>{
+ const raw=campaignFleet("gothic","Lunar",{"Solar Admiral (Ld 10)":1,"+2 re-rolls":1,"Power Ram":1});
+ assert.equal(Roster.decode(raw).renown,1);
+ for(const [renown,title,ld,limits] of [[51,"Solar Admiral",10,3],[50,"Fleet Admiral",10,2],[31,"Fleet Admiral",10,2],
+  [30,"Admiral",9,2],[21,"Admiral",9,2],[20,"Subsector Commander",9,1],[11,"Subsector Commander",9,1],
+  [10,"Battle Group Commander",8,1],[6,"Battle Group Commander",8,1],[5,"Commander",8,0],[1,"Commander",8,0]]){
+  const r=Roster.decode({...raw,renown}),p=r.promotion;
+  assert.equal(p.title,title);assert.equal(p.ld,ld);assert.equal(p.rr,1);
+  assert.deepEqual(p.extras,limits?[limits+" × Push The Limit"]:[]);
+  assert.equal(r.total,185);assert.equal(warnings(r),"");
+  assert.doesNotMatch(Roster.composition(r.entries[0],r),/\+2 re-rolls/);
+ }
+ assert.equal(Roster.decode({...raw,campaign:false}).total,410);
+ assert.equal(Roster.decode({...raw,noPlayer:true}).total,410);
+ for(const renown of [0,-5,1.2,Infinity,null,"10",Number.MAX_SAFE_INTEGER+1])
+  assert.throws(()=>Roster.decode({...raw,renown}),/Renown/);
+});
+test("BBGM 169, 379 · Hereticus retinue follows rank, including a partial stack of Scribes",()=>{
+ const raw=campaignFleet("gothic","Lunar",{"Hereticus Lord Inquisitor":1,Scribe:3,Cardinal:1});
+ for(const [renown,size,cost] of [[1,1,240],[6,1,240],[11,2,215],[21,3,190],[31,3,190],[51,4,180]]){
+  const r=Roster.decode({...raw,renown});
+  assert.equal(r.total,cost);assert.equal(r.promotion.rr,Math.min(3,size));
+  assert.equal(r.promotion.retinue,size);
+  assert.equal(warnings(r).includes("Inquisitorial henchmen"),size!==4);
+ }
+ const other=campaignFleet("gothic","Lunar",{"Hereticus Inquisitor":1,Scribe:2,Cardinal:1},{noPlayer:true,renown:51});
+ other.entries[0].appeals=["Hereticus Inquisitor"];
+ const r=Roster.decode(other);
+ assert.equal(r.total,180);assert.doesNotMatch(warnings(r),/henchmen/);
+ assert.match(Roster.composition(r.entries[0],r),/Inquisitor · Ld 9 \(Appeals\)/);
+ assert.equal(Roster.decode({...other,campaign:false}).total,315);
+});
+test("BBGM 379 · only the player flagship gets Honor Guard and Terminators",()=>{
+ const raw=campaignFleet("crusade","Strike",{"Master of the Fleet (Ld 10)":1,"Honor Guard":1,"Terminator Boarding Party":1});
+ for(const [renown,total] of [[1,170],[10,170],[11,160],[50,160],[51,145],[5,170]])assert.equal(Roster.decode({...raw,renown}).total,total);
+ const opts={"Honor Guard":1,"Terminator Boarding Party":1};
+ const copy=campaignFleet("crusade","Strike",opts).entries[0];
+ raw.entries.push(copy);raw.renown=51;
+ let r=Roster.decode(raw);
+ assert.deepEqual(r.entries.map(e=>e.total),[145,170]);
+ assert.equal(Roster.composition(r.entries[0],r).match(/Honor Guard/g).length,1);
+ copy.appeals=["Terminator Boarding Party"];
+ r=Roster.decode(raw);assert.equal(r.total,300);
+ assert.equal(Roster.decode({...raw,campaign:false}).total,390);
+ const manual=campaignFleet("crusade","Strike",opts,{renown:51});
+ manual.entries.push({...structuredClone(manual.entries[0]),id:Roster.uuid(),player:true});
+ assert.deepEqual(Roster.decode(manual).entries.map(e=>e.total),[170,145]);
+ assert.equal(Roster.decode({...manual,noPlayer:true}).total,340);
+});
+test("BBGM 380–381 · tables, faction-specific gains and tableless fleets",()=>{
+ const r=Roster.decode(campaignFleet("black","Carnage",{"Warmaster (Ld 8)":1,Khorne:1,"Chaos Space Marines":1,
+  "Terminator Boarding Party":1},{renown:51,god:"Khorne"}));
+ assert.equal(r.total,180);assert.equal(r.promotion.title,"Skulltaker");
+ const cases=[
+  ["bastion",51,"Solar Admiral",10,4],["nemesis",21,"Admiral",9,3],["xenos",11,"Inquisitor",9,2],
+  ["knights",51,"Master of the Fleet",10,3],["traders",31,"High Merchant",8,2],["mechanicus",1,"Explorator Techpriest",7,1],
+  ["black",51,"Warmaster",10,2],["legion",11,"Tyrant",9,1],["waaagh",31,"War Boss",null,3],["clanz",1,"Nob",null,1],
+  ["harvest",21,"Golden Lord",null,2],["corsairs",11,"Shadow Lord","+1",2],["craft",21,"Prince","+2",2],
+  ["dark",51,"Dread Archont","+2",3],["commerce",11,"El’Mont’Yr",9,2],["protection",31,"O’Kais’Kor",10,2]
+ ];
+ for(const [a,renown,title,ld,rr] of cases){
+  const p=build(a,[],750,{campaign:true,renown}).promotion;
+  assert.deepEqual([p.title,p.ld,p.rr],[title,ld,rr],a);
+ }
+ for(const a of ["hive","vanguard","pirates"])assert.equal(build(a,[],750,{campaign:true}).promotion,null);
+});
+test("Appeals · no hull or unrelated option discounts, grouping, reports, JSON and compact links",()=>{
+ const raw=campaignFleet("black","Carnage",{"Chaos Lord":1,"Khorne":1},{renown:27,god:"Khorne",noPlayer:true,scenario:{id:"defence",dice:5}});
+ const item=raw.entries[0];item.appeals=["Chaos Lord","Khorne"];
+ raw.entries.push({...structuredClone(item),id:Roster.uuid()});
+ const r=Roster.decode(raw);
+ assert.deepEqual(r.entries.map(e=>e.total),[180,180]);
+ const shared=RosterShare.decode(RosterShare.encode(raw,r));
+ shared.entries.forEach(e=>e.id=Roster.uuid());
+ for(const saved of [shared,JSON.parse(JSON.stringify(raw))]){
+  const copy=Roster.decode(saved);
+  assert.equal(copy.total,r.total);assert.equal(copy.renown,27);assert.equal(copy.noPlayer,true);
+  assert.deepEqual(saved.scenario,raw.scenario);assert.equal(saved.god,"Khorne");
+  assert.deepEqual(copy.entries.map(e=>e.appeals),r.entries.map(e=>e.appeals));
+  const prefs=RosterReport.defaults,html=RosterReport.html(RosterReport.build(saved,copy,prefs),prefs);
+  for(const output of [html,Roster.format(saved,copy)]){
+   assert.match(output,/Renown 27/);assert.match(output,/Chaos Lord \(Appeals\)/);
+  }
+  assert.equal(Roster.decode({...saved,campaign:false}).entries[0].total,225);
+ }
+ for(const appeals of [["Carnage"],["Khorne","Khorne"],["Nurgle"],"Chaos Lord",[7]]){
+  assert.throws(()=>Roster.decode({...raw,entries:[{...item,appeals}]}),/Renown/);
+ }
+ const other=campaignFleet("gothic","Lunar",{"Nova Cannon":1});
+ other.entries[0].appeals=["Nova Cannon"];assert.throws(()=>Roster.decode(other),/Renown/);
+ const marked=campaignFleet("crusade","Strike",{"Terminator Boarding Party":1},{renown:11});
+ marked.entries[0].player=true;marked.entries[0].appeals=["Terminator Boarding Party"];
+ const link=RosterShare.decode(RosterShare.encode(marked,Roster.decode(marked)));
+ assert.equal(link.entries[0].player,true);assert.equal(link.scenario,undefined);
+ link.entries[0].id=Roster.uuid();assert.equal(Roster.decode(link).total,145);
+});
+
+test("BBGM 168, 379 · a Hereticus detachment does not inherit the player's promotion",()=>{
+ const raw=campaignFleet("gothic","Blackship",{"Hereticus Inquisitor":1,Scribe:1});
+ assert.equal(Roster.decode(raw).total,295);
+ raw.entries[0].choices.find(c=>c[0]==="Lead main fleet")[1]=1;
+ const r=Roster.decode(raw);
+ assert.equal(r.total,270);assert.equal(r.promotion.path,"hereticus");
+ assert.equal(Roster.decode({...raw,campaign:false}).total,370);
+});
+test("BBGM 397 · an Appeal covers the selected Impaler upgrade only",()=>{
+ const raw=campaignFleet("dark","Torture",{Impaler:1,"Mimic Engine":1});
+ const paid=Roster.decode(raw).total;
+ raw.entries[0].appeals=["Impaler"];
+ const r=Roster.decode(raw);
+ assert.equal(r.total,paid-20);
+ assert.equal(r.total,r.entries[0].form.cost+20);
+ assert.match(Roster.composition(r.entries[0],r),/Impaler \(Appeals\)/);
 });

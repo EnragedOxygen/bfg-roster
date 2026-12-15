@@ -312,7 +312,7 @@ for(const fleet of Object.keys(tables)){
   if(fleet!=="dominion")add("guest","Stronghold Bastion Kroot");
  }
 }
-const q=(e,key)=>e.counts[e.form.options.findIndex(o=>o.name===key)]||0;
+const q=(e,key)=>e.counts[e.form.options.findIndex(o=>o.name===key)]||Number(!!e.promotion?.grants.includes(key));
 const selected=(e,group)=>e.form.options.find((o,i)=>o.group===group&&e.counts[i]);
 const commander=e=>selected(e,"Commander")||(q(e,"Lead main fleet")?selected(e,"Detachment commander"):undefined);
 const cap=h=>"BGHCL".includes(h.type);
@@ -597,13 +597,25 @@ function checkShip(e,r){
  const {id,fleet:a,options}=e.form, cmd=commander(e), err=[];
  const has=k=>q(e,k)>0;
  const requires=(cond,text)=>{if(!cond)err.push(text);};
- const rr=selected(e,"Re-rolls");
+ const rr=e.promotion?undefined:selected(e,"Re-rolls");
+ if(r.campaign){
+  for(const [i,o] of options.entries()){
+   if(!e.counts[i]||Campaign.awarded(e,o.name)||Campaign.included(e,o))continue;
+   if(Campaign.mainOption(o)||["Chaos Lord","Renegade Captain","Space Marine Captain"].includes(o.name))
+    err.push(o.name+" · "+tr("только через Appeals (стр. 369).","only via Appeals (p. 369)."));
+  }
+  if(e.promotion&&["Chaos Lord","Renegade Captain","Space Marine Captain"].some(has))err.push("One officer per ship.");
+  const mark=selected(e,"Mark")?.name;
+  if(mark&&Campaign.gods.includes(e.promotion?.path)&&e.promotion.path!==mark&&!Campaign.awarded(e,mark))
+    err.push("Mark of "+mark+" · "+tr("проверьте таблицу продвижения в настройках.","check the promotion table in settings."));
+  if(e.player&&Campaign.awarded(e,"Incubi Bodyguards"))err.push("Incubi · not for the player flagship (p. 397).");
+ }
  if(rr)requires(cmd&&!cmd.name.includes("Hereticus"),"Re-rolls require the corresponding commander.");
  if(a==="craft"&&rr&&!has("Eldar Hero"))requires(rr.cost===25,"Eldar Admiral · max 1 re-roll");
  if(has("Nova Cannon")&&["Lunar","Tyrant","mLunar","mTyrant","mGothic"].includes(id))requires(!has("Power Ram"),"Power Ram · only without a Nova Cannon.");
  if(selected(e,"Legion")||has("Thunderhawks")){
   requires((a==="legion"||has("Chaos Space Marines")||id==="Terminus")&&!has("Daemonship"),"Legion · Chaos Space Marine crew required.");
-  const mark=selected(e,"Mark")?.name;
+  const mark=selected(e,"Mark")?.name||Campaign.gods.find(has);
   for(const [legion,required] of Object.entries(marks)){
    if(has(legion))requires(mark===required,legion+" · "+(required||"no Mark of Chaos")+" (p. 191).");
   }
@@ -611,17 +623,17 @@ function checkShip(e,r){
  }
  if(has("Abaddon")&&selected(e,"Mark"))requires(a==="legion"||has("Chaos Space Marines"),"Abaddon · only CSM crew or built-in Marks (p. 194).");
     if(has("Chaos Lord")||has("Renegade Captain"))requires(!cmd,"One officer per ship.");
- if(selected(e,"Mark"))requires(cmd||has("Chaos Lord")||has("Daemonship")||has("Chaos Space Marines")||a==="legion","Mark · requires a commander, Lord, Daemonship or CSM crew.");
+ if(selected(e,"Mark"))requires(e.player||Campaign.awarded(e,selected(e,"Mark").name)||cmd||has("Chaos Lord")||has("Daemonship")||has("Chaos Space Marines")||a==="legion","Mark · requires a commander, Lord, Daemonship or CSM crew.");
  if(has("Daemonship"))requires(!cmd&&!has("Chaos Lord")&&!has("Chaos Space Marines")&&!has("Terminator Boarding Party"),"Daemonship · incompatible with officers and Space Marines.");
- if(has("Terminator Boarding Party")&&a==="black"&&id!=="Terminus")requires(has("Chaos Space Marines"),"Terminators require CSM crew.");
- if(has("Terminator Boarding Party")&&a==="dominion")requires(has("Master of the Fleet (Ld 10)"),"Terminators require the Master of the Fleet.");
- if(has("Honor Guard")&&a==="dominion")requires(has("Space Marine Captain"),"Honor Guard requires a Space Marine Captain.");
+ if(has("Terminator Boarding Party")&&a==="black"&&id!=="Terminus")requires(Campaign.awarded(e,"Terminator Boarding Party")||has("Chaos Space Marines"),"Terminators require CSM crew.");
+ if(has("Terminator Boarding Party")&&a==="dominion")requires(e.promotion?.path==="marine"||Campaign.awarded(e,"Terminator Boarding Party")||has("Master of the Fleet (Ld 10)"),"Terminators require the Master of the Fleet.");
+ if(has("Honor Guard")&&a==="dominion")requires(e.promotion?.grants.includes("Honor Guard")||Campaign.awarded(e,"Honor Guard")||has("Space Marine Captain"),"Honor Guard requires a Space Marine Captain.");
  if(has("Ghostship"))requires(!cmd&&!selected(e,"Allied commander")&&!has("Launch bays")&&!has("Farseer")&&!has("Aspect Warriors"),"Ghostship · no command, Farseer, Aspect Warriors or launch bays.");
  if(has("Vampire Raiders"))requires(has("Launch bays"),"Vampire Raiders require launch bays.");
- if(has("Incubi Bodyguards"))requires(cmd,"Incubi require the Dread Archon.");
- if(id==="Flame")requires(has("Eldar Hero")||has("Eldar Supreme Admiral")||r.campaign&&!r.entries.some(commander),"Flame of Asuryan · Supreme Admiral or Hero required.");
+ if(has("Incubi Bodyguards"))requires(e.player||Campaign.awarded(e,"Incubi Bodyguards")||cmd,"Incubi require the Dread Archon.");
+ if(id==="Flame")requires(e.player||has("Eldar Hero")||has("Eldar Supreme Admiral")||r.campaign&&!r.entries.some(commander),"Flame of Asuryan · Supreme Admiral or Hero required.");
  const henchmen=options.reduce((n,o,i)=>o.retinue?n+e.counts[i]:n,0);
- const need=has("Hereticus Inquisitor")?1:has("Hereticus Lord Inquisitor")?3:0;
+ const need=e.promotion?.retinue??(e.inquisitorAward?3:has("Hereticus Inquisitor")?1:has("Hereticus Lord Inquisitor")?3:0);
  requires(need===henchmen,"Inquisitorial henchmen · "+henchmen+" / "+need);
  if(has("Radical"))requires(need||a==="xenos"&&(cmd||id==="Blackship"),"Radical · select an Inquisitor.");
  if(has("Radical · Xenotech"))requires(has("Radical"),"Xenotech · Radical only");
@@ -660,9 +672,9 @@ function checkShip(e,r){
  if(id==="Hulk"&&!r.campaign)requires(cmd,"Space Hulk · Warlord required");
  if(has("Main Pirate Captain"))requires(has("Pirate Captain"),"Flagship · Pirate Captain required.");
  if(ork.includes(a)){
-  if(selected(e,"Clan"))requires(cmd,"Clan · Warlord required");
-  const count=options.reduce((n,o,i)=>o.group==="Gubbins"?n+e.counts[i]:n,0);
-  requires(count<=(cmd?1+(a==="clanz"&&rr?Number(rr.name[1]):0):0),"Gubbins · check Warlord and re-rolls.");
+  if(selected(e,"Clan"))requires(e.player||cmd,"Clan · Warlord required");
+  const count=options.reduce((n,o,i)=>o.group==="Gubbins"&&!Campaign.awarded(e,o.name)?n+e.counts[i]:n,0);
+  requires(count<=(e.promotion?(a==="clanz"?e.promotion.rr:1):cmd?1+(a==="clanz"&&rr?Number(rr.name[1]):0):0),"Gubbins · check Warlord and re-rolls.");
  }
  return err;
 }
@@ -709,7 +721,7 @@ function validate(r) {
  const limit=(ids,num)=>{for(const id of keys(ids))max(hulls[id].name,count(id),num);};
  // Points thresholds use the agreed limit. Hull counts still depend on actual purchases.
  const budget=r.budget,full=v=>Math.floor(budget/v),part=v=>Math.ceil(budget/v);
- const cmds=all.filter(commander);
+ const cmds=all.filter(e=>commander(e)&&!e.inquisitorAward);
  const hero=times("Eldar Hero"),mechanicus=a==="mechanicus",rt=a==="traders";
  const CL=n(e=>supportCruiser(e.form)),H=by("H"),G=by("G"),B=by("B"),E=by("E"),C=by("CL");
  const officers=["Chaos Lord","Renegade Captain","Lead main fleet","Veteran Rogue Trader","Space Marine Captain","Farseer","Hive Mind Influence","Hive Mind Imperative"];
@@ -718,7 +730,7 @@ function validate(r) {
  if(!all.length)return [];
     // Preserve roster order for ties, including after sharing or importing.
     const highest=ships=>ships.reduce((first,e)=>!first||actual(e)>actual(first)?e:first,null);
-    const flagshipChoice=all.find(e=>q(e,"Sepulchre")||q(e,"Main Pirate Captain"))||
+    const flagshipChoice=all.find(e=>e.player)||all.find(e=>q(e,"Sepulchre")||q(e,"Main Pirate Captain"))||
       highest(cmds)||highest(all.filter(e=>!q(e,"Ghostship")&&e.form.id!=="Fortress"&&!q(e,"Daemonship")));
     if(flagshipChoice)flagshipChoice.flagship=true;
     const lance=distinct(all.filter(usesLance).map(e=>selected(e,"Xenolance roll")?.name).filter(Boolean));
@@ -735,7 +747,7 @@ function validate(r) {
  }
  if(mode("demi"))check(all.filter(e=>e.form.mode==="demi").reduce((sum,e)=>sum+e.total,0)*2<=budget,"Demiurg Bastion · ≤ 50% of game limit (p. 310).");
  const noLeader=r.campaign&&!cmds.length;
- if(count("Ark"))check(budget>=1000&&(noLeader||all.some(e=>e.form.id==="Ark"&&q(e,"Archmagos Veneratus (Ld 9)"))),"Ark Mechanicus · ≥ 1,000 pts and Archmagos Veneratus on board (p. 134).");
+ if(count("Ark"))check(budget>=1000&&(noLeader||all.some(e=>e.form.id==="Ark"&&(e.player||q(e,"Archmagos Veneratus (Ld 9)")))),"Ark Mechanicus · ≥ 1,000 pts and Archmagos Veneratus on board (p. 134).");
  if(!noLeader&&count("Terminus")&&!count("Killer"))check(cmds.some(e=>e.form.id==="Terminus"),"Terminus Est · Warmaster required (p. 198).");
  const sm=n(e=>e.form.race==="SM"||e.form.mode==="venerable");
  const alien=n(e=>["EL","DE","TA"].includes(e.form.race)||e.form.id==="Xenos");
@@ -844,7 +856,7 @@ function validate(r) {
    max("Daemonships",times("Daemonship"),part(1500));
    max("CSM crew",times("Chaos Space Marines")+mode("csm"),part(1000));
    limit("Fortress",full(1250));limit("Terminus",1);limit("Killer",budget>=1000?1:0);
-   if(!noLeader&&count("Killer"))check(cmds.some(e=>e.form.id==="Killer"&&(q(e,"Warmaster (Ld 9)")||q(e,"Abaddon"))),"Planet Killer · Ld 9 Warmaster or Abaddon.");
+   if(!noLeader&&count("Killer"))check(cmds.some(e=>e.form.id==="Killer"&&(e.player||q(e,"Warmaster (Ld 9)")||q(e,"Abaddon"))),"Planet Killer · Ld 9 Warmaster or Abaddon.");
    if(times("Abaddon"))check(budget>1000,"Abaddon · > 1,000 pts");
    limit("Pagan Heretic Schismatic Unbeliever",part(1500));limit("Apostate",3);
   }
@@ -874,7 +886,7 @@ function validate(r) {
   const protection=a==="protection";
   if(protection){
    limit("Custodian",full(1000));
-   if(!noLeader&&count("Custodian"))check(cmds.some(e=>e.form.id==="Custodian"&&q(e,"Kor’O")),"Custodian · Kor’O required aboard.");
+   if(!noLeader&&count("Custodian"))check(cmds.some(e=>e.form.id==="Custodian"&&(e.player||q(e,"Kor’O"))),"Custodian · Kor’O required aboard.");
   }else{
    if(budget>750)check(count("Explorer"),"Explorer required above 750 pts.");
    limit("Hero",count("Explorer Merchant"));limit("Protector",Math.floor(count("Hero Merchant")/2));limit("Castellan",count("Defender"));
@@ -943,7 +955,7 @@ function validate(r) {
     const uge=get("BH"),big=get("CL"),rok=get("X"),esc=get("E");
           const autoRoks=group.filter(e=>e.form.id==="Rok"&&!q(e,"Squadron")).length;
           const rokUnits=r.squadrons.roks.get(i)||0;
-    const slots=2+Number(selected(cmd[0]||group[0],"Re-rolls")?.name[1]||0);
+    const slots=2+Campaign.extraRolls(group.find(e=>e.player)||cmd[0]||group[0]);
     const {min,max:possible}=r.squadrons.tiddlas.get(i)||{min:0,max:0};
     check(esc>=3&&uge<=1&&uge+Math.ceil(big/2)+rokUnits+Math.ceil(autoRoks/4)+min<=slots&&uge+big+rokUnits+autoRoks+possible>=slots,name+"1 Tiddla + "+(slots-1)+" choices (p. 287).");
     if(group.some(e=>e.form.mode==="blood"))check(group.some(e=>q(e,"Blood Axes")),name+"Blood Axes required.");
@@ -957,10 +969,14 @@ function composition(e){
  const options=e.form.options.flatMap((o,i)=>{
   const v=e.counts[i];
   if(!v||o.name==="Carrier"||o.name==="Random Navy Crew Skill"&&e.crewShared)return [];
-  return ["Skwadron","Squadron","Combined Squadron"].includes(o.name)?[o.name+" "+v]:[(v===1?"":v+" × ")+o.name];
+  if((e.promotion||e.officerAward)&&(o.group==="Commander"||o.group==="Detachment commander"||o.name==="Lead main fleet"))return [];
+  if(e.promotion&&(Campaign.reRoll(o)||e.promotion.grants.includes(o.name)))return [];
+  return ["Skwadron","Squadron","Combined Squadron"].includes(o.name)?[o.name+" "+v]:[(v===1?"":v+" × ")+o.name+(Campaign.awarded(e,o.name)?" (Appeals)":"")];
  });
  if(e.form.id==="Flame")options.push("Aspect Warrior Fighting Crew · included");
-    if(e.flagship)options.unshift(tr("Флагман","Flagship"));
+    if(e.officerAward)options.unshift(e.officerAward+" (Appeals)");
+ if(e.promotion)options.unshift(Campaign.summary(e.promotion));
+ if(e.flagship)options.unshift(e.player?tr("Флагман игрока","Player flagship"):tr("Флагман","Flagship"));
     if(e.xenolance&&!q(e,e.xenolance))options.push(e.xenolance);
     if(e.form.id==="Ark")options.push("Repulsor Shielding","Augmented Weapon Relays");
     if(e.form.id==="Terminus")options.push("Mark of Nurgle · included");

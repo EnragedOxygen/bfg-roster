@@ -279,6 +279,15 @@ dialog::backdrop{background:#1420249c}
 .game-modes input{width:17px;height:17px;accent-color:#28594b;margin:0}
 .game-modes p{margin:4px 0 14px 25px;font-size:.82rem;line-height:1.45;color:#52686a}
 .game-modes p:last-child{margin-bottom:0}
+#campaign-fields{min-width:0;margin:0 0 16px;padding:12px 14px;border:1px solid #c8d7ce;border-radius:5px;background:#f4f8f4}
+#campaign-fields legend{font-weight:700;font-size:.92rem}
+#campaign-fields p{margin:8px 0 0;line-height:1.45}
+#campaign-fields select{min-width:0;text-overflow:ellipsis}
+#campaign-preview,.campaign-summary{font-size:.87rem;font-weight:600;line-height:1.5;color:#265344}
+.campaign-summary{margin-top:9px;padding-top:8px;border-top:1px solid #cad9ce;overflow-wrap:anywhere}
+.campaign-award{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.85rem;color:#275748;background:#f2f7f3;cursor:pointer;padding:7px 10px}
+.campaign-award input{accent-color:#28594b;width:16px;height:16px;margin:0}
+.campaign-award span{margin-left:auto;font-size:.8rem;color:#52686a}
 .mode-summary{padding:0 20px 10px;color:#52686a;font-size:.82rem;font-weight:650}
 .tourney summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .tourney summary:before{content:"▸"}.tourney[open] summary:before{content:"▾"}

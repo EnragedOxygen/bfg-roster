@@ -6,8 +6,9 @@ const Tournament=(()=>{
   const unique=new Set(["Ark","Seditio","Killer","Terminus","Fortress","Flame","Gorbag","Slamblasta","Dethdeala","Kroolboy","Hulk"]);
   const isCapital=e=>"BGHCL".includes(e.form.type)||e.form.id==="Conveyor";
   const colossal=e=>["Hulk","Fortress"].includes(e.form.id);
-  const title=r=>[r.tournament?tr("Турнирные правила","Tournament rules"):tr("Без турнирных правил","Tournament rules off"),
-    r.campaign?tr("Флот для кампании","Campaign fleet"):""].filter(Boolean).join(" · ");
+  const title=(r,compact=false)=>[r.tournament?tr("Турнирные правила","Tournament rules"):tr("Без турнирных правил","Tournament rules off"),
+    r.campaign&&!compact?tr("Флот для кампании","Campaign fleet")+" · Renown "+r.renown+
+      (r.noPlayer?" · "+tr("Без флагмана игрока","Player flagship absent"):""):""].filter(Boolean).join(" · ");
 
   // A supported ship can supply its own support once. For the upper tier spend
   // eligible heavy/battlecruisers first, saving ordinary cruisers for the lower tier.

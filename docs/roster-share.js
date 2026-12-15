@@ -453,6 +453,7 @@ const RosterShare = (() => {
     const mask=(raw.tournamentRules?4:0)|(raw.campaign?2:0);
     const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),mask];
     if(raw.scenario)header.push(encodeText(JSON.stringify(raw.scenario)));
+    if(raw.renown||raw.god||raw.noPlayer)header[6]=[raw.renown?.toString(36)||"",raw.god||"",raw.noPlayer?"1":""].join("!");
     const rows=[header.join(".")], seen=new Map();
     for (const [index,e] of roster.entries.entries()) {
       const options=Roster.options(e.form);
@@ -466,6 +467,9 @@ const RosterShare = (() => {
         return [fields.join("!")];
       });
       const fields=[nameCode(e.section),nameCode(e.name),choices.join(","),encodeText(e.customName || ""),encodeText(e.description || "")];
+      const item=raw.entries[index];
+      if(item.appeals?.length)fields[5]=item.appeals.map(nameCode).join(",");
+      if(item.player)fields[6]="1";
       while (fields.at(-1)==="") fields.pop();
       const row=fields.join(".");
       if (seen.has(row)) rows.push(seen.get(row).toString(36));
@@ -481,13 +485,20 @@ const RosterShare = (() => {
     if (!hash.startsWith(prefix)) throw invalid();
     const [header,...rows]=hash.slice(prefix.length).split("~",3002);
     const fields=header.split(".");
-    if (rows.length>3000 || ![5,6].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
+    if (rows.length>3000 || ![5,6,7].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
     const [army,budget,revision,title,mask]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
       entries:[]};
     if(mask&4)item.tournamentRules=true;
     if(mask&2)item.campaign=true;
-    if(fields.length===6)item.scenario=JSON.parse(decodeText(fields[5]));
+    if(fields[5])item.scenario=JSON.parse(decodeText(fields[5]));
+    if(fields.length===7){
+      const parts=fields[6].split("!");
+      if(parts.length!==3||!["","1"].includes(parts[2]))throw invalid();
+      if(parts[0])item.renown=number(parts[0]);
+      if(parts[1])item.god=parts[1];
+      if(parts[2])item.noPlayer=true;
+    }
     for (const row of rows) {
       if (!row.includes(".")) {
         const original=item.entries[number(row)];
@@ -496,7 +507,7 @@ const RosterShare = (() => {
         continue;
       }
       const parts=row.split(".");
-      if (parts.length>5) throw invalid();
+      if (parts.length>7 || parts.length===7&&parts[6]!=="1") throw invalid();
       const [section,name,options,customName,description]=parts;
       const choices=options ? options.split(",").map(token=>{
         const fields=token.split("!");
@@ -507,6 +518,7 @@ const RosterShare = (() => {
         return choice;
       }) : [];
       item.entries.push({section:readName(section),name:readName(name),choices,
+        ...(parts[5]?{appeals:parts[5].split(",").map(readName)}:{}),...(parts[6]?{player:true}:{}),
         ...(customName?{customName:decodeText(customName)}:{}),...(description?{description:decodeText(description)}:{})});
     }
     return item;

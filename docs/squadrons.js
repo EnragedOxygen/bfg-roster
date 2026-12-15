@@ -153,10 +153,10 @@ const Squadrons=(()=>{
     if(a==="clanz"&&bosses.length){
      const key=sk(ships[0]);
      const leader=bosses[0];
-     const extra=leader.form.options.find((o,i)=>o.group==="Re-rolls"&&leader.counts[i]);
+     const extra=Campaign.extraRolls(leader);
      const rest=all.filter(e=>sk(e)===key&&e.form.type!=="E").length;
      const used=state.tiddlas.get(key)?.max||0;
-     min=Math.max(min,2+Number(extra?.name[1]||0)-rest-used);
+     min=Math.max(min,2+extra-rest-used);
     }
     min=Math.max(min,bosses.length);
     if(bosses.length>1&&min<=max){
@@ -391,13 +391,13 @@ const Squadrons=(()=>{
     if(any(e=>e.khorneFleet))notes.push("Khorne Warmaster · Only Boarding Torpedoes, Dreadclaws and Thunderhawks (p. 190).");
     if(has("Assault Karrier"))notes.push("Assault Karrier · Boarding Torpedoes included. Launch one extra assault boat when launching normally. Fleet launch capacity stays unchanged (p. 269).");
     if(any(e=>Fleet.gubbin(e,"Maniac Gunners")))notes.push("Maniac Gunners · Re-roll Gunz firepower. Heavy Gunz suffer a right column shift beyond 15cm (p. 268).");
-    if(r.army==="clanz")notes.push("Warlord · One included re-roll, usable only within the Warlord’s Skwadron (p. 287).");
-    if(r.army==="harvest")notes.push("Necron fleet · One included fleet re-roll. A Sepulchre sets Leadership to 10 and takes flagship priority (p. 324).");
+    if(r.army==="clanz"&&!r.promotion)notes.push("Warlord · One included re-roll, usable only within the Warlord’s Skwadron (p. 287).");
+    if(r.army==="harvest"&&!r.promotion)notes.push("Necron fleet · One included fleet re-roll. A Sepulchre sets Leadership to 10 and takes flagship priority (p. 324).");
     if(r.army==="vanguard")notes.push("Vanguard · Squadron Leadership equals remaining vessels, maximum 10 (p. 337).");
     if(r.army==="hive"&&any(e=>e.form.id==="Hive"))notes.push("Hive Ship · Leadership 8 unless upgraded to 9. Declare an Imperative before rolling (p. 338).");
     for(const e of r.entries){
       const cmd=commander(e);
-      if(!cmd||cmd.name.includes("Hereticus")||r.army==="clanz"||r.army==="pirates")continue;
+      if(e.promotion||e.officerAward||!cmd||cmd.name.includes("Hereticus")||r.army==="clanz"||r.army==="pirates")continue;
       const bought=e.form.options.find((o,i)=>o.group==="Re-rolls"&&e.counts[i]);
       const base=["mechanicus","crusade","dominion","knights","craft","corsairs","dark"].includes(r.army)?0:1;
       notes.push(cmd.name+" · "+(cmd.name==="Abaddon"?"1 re-roll per turn":(base+Number(bought?.name[1]||0))+" re-roll(s) · "+base+" included")+".");

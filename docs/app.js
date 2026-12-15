@@ -211,14 +211,14 @@
   function tournamentPanel(r){
     const v=r.tournament,box=$("tournament");
     if(!v){
-      box.innerHTML='<div class="mode-summary">'+esc(Tournament.title(r))+'</div>';
+      box.innerHTML='<div class="mode-summary">'+esc(Tournament.title(r,true))+'</div>';
       return;
     }
     const expanded=box.querySelector("details")?.open??true;
     const metric=(label,n,limit,low=false)=>'<div'+((low?n<limit:n>limit)&&r.entries.length?' class="overquota"':'')+'><span>'+esc(label)+'</span><b>'+n+' / '+limit+'</b></div>';
     const [front,port,starboard]=v.arcs;
     const support=v.support.map(s=>metric("Support · "+s.name,s.needed,s.available)).join("");
-    box.innerHTML='<details class="quotabox tourney"'+(expanded?" open":"")+'><summary>'+esc(Tournament.title(r))+' <span>BBGM · 415</span></summary>'+
+    box.innerHTML='<details class="quotabox tourney"'+(expanded?" open":"")+'><summary>'+esc(Tournament.title(r,true))+' <span>BBGM · 415</span></summary>'+
       '<div class="tournament-grid">'+metric(tr("Корабли и эскадры","Ships & squadrons"),v.units,5,true)+
       (v.colossal?metric("Colossal",v.colossal,1):metric(tr("Крупные корабли","Capital ships"),v.capital,v.minCapital,true))+
       metric("Nova Cannon",v.nova,1)+metric(tr("Корабли с минами","Mine carriers"),v.mines,2)+
@@ -238,6 +238,7 @@
       '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
       Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>' + t("Кораблей · ") +
       roster.activations.reduce((n,e)=>n+1+Fleet.gravEscorts(e).length,0) + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
+    if(roster.campaign)$("score").firstElementChild.insertAdjacentHTML("beforeend",'<div class="campaign-summary">'+esc(Campaign.details(roster))+'</div>');
     $("checks").innerHTML = roster.entries.length||roster.scenario||roster.tournament?.notes.length ? warningList(Roster.problems(roster)) +
       roster.reminders.map(s=>'<p class="subtle">'+esc(s)+'</p>').join("") : "";
     if (!roster.entries.length) {
@@ -386,6 +387,42 @@
     };
     preview();qty.focus();qty.select();
   }
+  function campaignFields(){
+    const hereticus=["gothic","armageddon","bastion","obscurus","calixis","crusade","dominion"].includes(raw.army);
+    const ships=roster.entries.map((e,i)=>Campaign.possible(e)||raw.entries[i].player?
+      '<option value="'+i+'"'+(raw.entries[i].player?' selected':'')+'>'+(i+1)+'. '+esc(e.customName||e.name)+'</option>':"").join("");
+    return '<fieldset id="campaign-fields" hidden disabled><legend>'+tr("Командующий игрока","Player commander")+'</legend>'+
+      '<label class="field">Renown<input id="renown" type="number" step="1" min="1" max="9007199254740991" required value="'+(raw.renown??1)+'"></label>'+
+      '<label class="field">'+tr("Флагман игрока","Player flagship")+'<select id="player-flagship">'+
+      '<option value="auto">'+tr("Авто · командующий или самый дорогой корпус","Auto · commander or most expensive hull")+'</option>'+
+      '<option value="none"'+(raw.noPlayer?' selected':'')+'>'+tr("Без флагмана игрока","Player flagship absent")+'</option>'+ships+'</select></label>'+
+      (Campaign.chaos(raw.army)?'<label class="field">'+tr("Таблица продвижения","Promotion table")+'<select id="campaign-god"><option value="">Chaos Undivided</option>'+
+        Campaign.gods.map(g=>'<option'+(g===raw.god?' selected':'')+'>'+g+'</option>').join("")+'</select></label>':"")+
+      '<div id="campaign-preview" aria-live="polite"></div>'+
+      '<p class="subtle">'+tr("Renown определяет ранг, Leadership и перебросы флагмана. ","Renown sets flagship rank, Leadership and re-rolls. ")+
+      (hereticus?tr("Для свиты выберите Hereticus в командовании корабля. ","Choose a Hereticus commander on the ship to select a retinue. "):"")+
+      tr("Награды Appeals отмечайте у выбранных улучшений.","Mark Appeals on the upgrades you received.")+' BBGM 369, 373–374, 378–381</p></fieldset>';
+  }
+  function applyCampaign(item){
+    if(!$("campaign").checked){delete item.campaign;return;}
+    item.campaign=true;
+    item.renown=$("renown").valueAsNumber;
+    const player=$("player-flagship").value;
+    if(player==="none")item.noPlayer=true;else delete item.noPlayer;
+    item.entries.forEach((v,i)=>{if(String(i)===player)v.player=true;else delete v.player;});
+    if($("campaign-god")?.value)item.god=$("campaign-god").value;else delete item.god;
+  }
+  function previewCampaign(){
+    const on=$("campaign").checked,box=$("campaign-fields");
+    box.hidden=box.disabled=!on;
+    if(!on)return;
+    const note=$("campaign-preview");
+    if(!$("renown").validity.valid){note.textContent=tr("Введите целое число от 1.","Enter a whole number of 1 or more.");return;}
+    const copy=structuredClone(raw);
+    applyCampaign(copy);
+    const r=Roster.decode(copy),player=r.entries.find(e=>e.player);
+    note.textContent=(player?(player.customName||player.name)+" · ":"")+Campaign.details(r);
+  }
   function settings() {
     open("settings",t("Настройки ростера"), '<form id="settings-form"><label class="field">' + t("Название ростера") + '<input id="roster-title" maxlength="200" placeholder="' + t("Новый ростер") + '" value="' +
       esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
@@ -395,11 +432,14 @@
       '<p>'+tr("Добавляет проверки со стр. 415 BBGM при любом лимите очков.",
         "Adds the checks from BBGM p. 415 at any points limit.")+'</p>'+
       '<label><input type="checkbox" id="campaign"'+(raw.campaign?' checked':'')+'>'+tr("Флот для кампании","Campaign fleet")+'</label>'+
-      '<p>'+tr("Командующий флотом необязателен. Остальные проверки сохраняются.","The fleet commander is optional. Other checks still apply.")+'</p></fieldset>'+
+      '</fieldset>'+campaignFields()+
       '<label class="field">'+tr("Сценарные покупки","Scenario purchases")+'<select id="scenario"><option value="">'+tr("Без сценария","No scenario")+'</option>'+
       Object.entries(Scenarios.names).map(([k,name])=>'<option value="'+k+'"'+(raw.scenario?.id===k?' selected':'')+'>'+esc(name)+'</option>').join("")+'</select></label>'+
       '<div id="scenario-fields"></div>'+
       '<button class="primary">' + t("Применить") + '</button></form>');
+    $("campaign").onchange=previewCampaign;
+    $("campaign-fields").oninput=previewCampaign;
+    previewCampaign();
     const draw=()=>{
       const id=$("scenario").value;
       const budget=$("budget").valueAsNumber||raw.budget;
@@ -418,6 +458,17 @@
     const oldScroll = dialog.scrollTop;
     const focused = document.activeElement?.dataset;
     const opts = Roster.options(e.form);
+    function awardToggle(i){
+      if(!roster.campaign||i===undefined||!e.counts[i])return "";
+      const opt=opts[i],awarded=Campaign.awarded(e,opt.name);
+      if(!Campaign.eligible(opt)||!awarded&&Campaign.included(e,opt))return "";
+      const price=Roster.listCost(opt,e.counts[i],e,roster);
+      if(!awarded&&price<=0)return "";
+      const label=tr("Получено в кампании","Received in campaign");
+      return '<label class="campaign-award"><input type="checkbox" data-appeal="'+i+'" aria-label="'+
+        esc(label+" · "+opt.name)+'"'+(awarded?' checked':'')+'>'+label+
+        '<span>Appeals'+(awarded?' · '+point(price)+' → '+point(0):'')+'</span></label>';
+    }
     const mounts = new Map();
     opts.forEach((opt,i) => {
       if (!opt.mountChoice || opt.hidden) return;
@@ -425,7 +476,7 @@
       mounts.get(opt.group).push(i);
     });
     const rows = opts.map((opt, i) => {
-      if (opt.hidden) return "";
+      if (opt.hidden || e.promotion&&Campaign.reRoll(opt)) return "";
       if(opt.name==="Carrier"&&Squadrons.gunship(e)){
         const current=e.counts[i],hosts=roster.entries.filter(Squadrons.carrier);
         const auto=tr("Авто","Auto")+(!current&&e.carrier?" · #"+e.carrier:"");
@@ -446,7 +497,7 @@
       }
       if(opt.name==="Random Navy Crew Skill"&&e.crewShared&&!e.counts[i])
         return '<div class="edit-row"><span>Random Navy Crew Skill</span><span class="subtle">'+tr("Уже куплено для эскадры","Already purchased for this squadron")+'</span></div>';
-      if(!e.counts[i]&&e.form.fleet==="black"&&e.form.id!=="Terminus"&&!Fleet.q(e,"Chaos Space Marines")&&(opt.group==="Legion"||opt.name==="Thunderhawks"||opt.name==="Terminator Boarding Party"))return "";
+      if(!e.counts[i]&&e.form.fleet==="black"&&e.form.id!=="Terminus"&&!Fleet.q(e,"Chaos Space Marines")&&(opt.group==="Legion"||opt.name==="Thunderhawks"||!roster.campaign&&opt.name==="Terminator Boarding Party"))return "";
       if(!e.counts[i]&&opt.retinue&&!Fleet.q(e,"Hereticus Inquisitor")&&!Fleet.q(e,"Hereticus Lord Inquisitor"))return "";
       if(!e.counts[i]&&opt.name==="Radical"&&e.form.id!=="Blackship"&&!Fleet.commander(e)?.name.includes("Inquisitor"))return "";
       if(!e.counts[i]&&opt.group==="Re-rolls"&&(!Fleet.commander(e)||Fleet.commander(e).name.includes("Hereticus")))return "";
@@ -459,21 +510,28 @@
           if (indices[0] !== i) return "";
           const choices = indices.filter(j => e.counts[j] || Roster.maximum(opts[j],e,roster)>0).map(j => {
             const x = opts[j], w = x.weapon;
-            const cost=Roster.optionCost(x,1,e,roster);
-            const label = (x.label || x.name) + (cost ? " · " + signed(cost) : "");
+            const slot=Campaign.openSlot(e,x);
+            const cost=slot?0:Roster.optionCost(x,1,e,roster);
+            const current=e.counts[j]&&Campaign.mainOption(x);
+            const title=current&&e.promotion?e.promotion.title:current&&e.officerAward?e.officerAward:(x.label||x.name);
+            const label = title + (cost ? " · " + signed(cost) : slot&&e.inquisitorAward ? " · Appeals" : slot||Campaign.included(e,x) ? " · Renown" : "");
             return '<option value="' + j + '"' + (e.counts[j] ? ' selected' : '') + '>' + esc(label) + '</option>';
           });
           if (!choices.length) return "";
           const empty = '<option value=""' + (selected.length ? '' : ' selected') + '>—</option>';
           return '<label class="edit-row mount-select"><span class="form-name">' + esc(opt.group) +
             '</span><select data-act="mount" data-opt="' + i + '" data-selected="' + (selected[0] ?? '') +
-            '">' + empty + choices.join("") + '</select></label>';
+            '">' + empty + choices.join("") + '</select></label>'+awardToggle(selected[0]);
         }
       }
       const qty = e.counts[i], step = opt.step || 1, min = opt.min || 0, max = Roster.maximum(opt, e, roster);
       const name = esc(catalogueText(opt.label || opt.name));
+      if(!qty&&e.promotion?.grants.includes(opt.name))
+        return '<div class="edit-row"><span class="form-name">'+name+'</span><span class="subtle">Renown · '+tr("уже включено","included")+'</span></div>';
       const curCost = Roster.optionCost(opt, qty, e, roster);
-      const label = opt.price ? (qty ? signed(curCost) + t(" за ") + qty : signed(Roster.optionCost(opt, step, e, roster)) + t(" за ") + step) :
+      const label = !qty&&Campaign.openSlot(e,opt) ? point(0)+(e.inquisitorAward?" · Appeals":" · Renown") :
+        qty && curCost!==Roster.listCost(opt,qty,e,roster) ? point(curCost)+(Campaign.included(e,opt)||e.promotion?.retinue&&opt.retinue?" · Renown":"") :
+        opt.price ? (qty ? signed(curCost) + t(" за ") + qty : signed(Roster.optionCost(opt, step, e, roster)) + t(" за ") + step) :
         opt.cost ? signed(opt.cost) + (max > 1 ? t(" / шт.") : "") : t("Без доплаты");
       const facts = [label, catalogueText(opt.group || ""), catalogueText(opt.note || "")].filter(Boolean).map(esc).join(" · ");
       return '<div class="edit-row"><div><div class="form-name">' + name + '</div><div class="subtle">' + facts +
@@ -481,7 +539,7 @@
         (qty <= min ? ' disabled' : '') + '>−</button><input class="amount-input" type="number" step="' + step + '" min="' + min +
         '" data-opt="' + i + '" data-act="amount" aria-label="' + t("Количество ") + name + '" value="' + qty +
         '"><button data-act="plus" data-opt="' + i + '" aria-label="' + t("Добавить ") + name + '"' +
-        (qty + step > max ? ' disabled' : '') + '>+</button></div></div>';
+        (qty + step > max ? ' disabled' : '') + '>+</button></div></div>'+awardToggle(i);
     }).join("");
     const body = '<p class="dialog-intro">' + esc(Roster.composition(e, roster)) + '</p><p class="subtle">' + t("Базовая стоимость · ") + point(e.form.cost) + '</p>' +
       (e.form.note ? '<p class="subtle">' + Reference.source(e.form,esc)+Reference.restrictions(e.form,roster,esc) + '</p>' : '') + warningList(e.messages, true) + Reference.detail(e,esc) +
@@ -531,7 +589,12 @@
     if(opt.name==="Random Navy Crew Skill"&&e.form.type==="E"&&e.crewPeers){
       for(const item of raw.entries)if(e.crewPeers.includes(item.id))setChoice(item,opt.name,0);
     }
-    raw.entries.find(item => item.id === editing).choices = opts.map((o,i) => [o.name, counts[i], i]);
+    const item=raw.entries.find(item=>item.id===editing);
+    item.choices=opts.map((o,i)=>[o.name,counts[i],i]);
+    if(item.appeals){
+      item.appeals=item.appeals.filter(name=>item.choices.some(c=>c[0]===name&&c[1]));
+      if(!item.appeals.length)delete item.appeals;
+    }
     draftChanged(); editor(editing, true);
   }
   function exportPanel() {
@@ -630,6 +693,7 @@
     if (act === "duplicate") {
       const item = structuredClone(raw.entries.find(item => item.id === editing));
       if(Squadrons.carrier(roster.entries.find(e=>e.id===editing)))setChoice(item,"Carrier",0);
+      delete item.appeals;delete item.player;
       item.id = Roster.uuid(); raw.entries.push(item);
       draftChanged(); close(); notice(t("Корабль продублирована"));
     }
@@ -640,7 +704,10 @@
       if (button.dataset.parentOption) {
         const parent = roster.entries[index], option = Number(button.dataset.parentOption);
         raw.entries[index].choices = Roster.options(parent.form).map((o,i)=>[o.name,i===option ? 0 : parent.counts[i],i]);
-      } else raw.entries.splice(index, 1);
+      } else {
+        if(raw.entries[index].player)raw.noPlayer=true;
+        raw.entries.splice(index,1);
+      }
       draftChanged(); close();
       const buttons = $("roster-list").querySelectorAll('.icon[data-act="remove"]');
       (buttons[row] || buttons[row - 1] || $("save-roster")).focus({preventScroll:true});
@@ -704,6 +771,17 @@
     if (e.target.id === "form-search") { search = e.target.value.trim().toLowerCase(); renderCatalogue(); }
   });
   document.addEventListener("change", async e => {
+    if(e.target.dataset.appeal!==undefined&&roster.campaign&&editing){
+      const i=Number(e.target.dataset.appeal),item=raw.entries.find(s=>s.id===editing);
+      const entry=roster.entries.find(s=>s.id===editing),opt=entry.form.options[i];
+      if(!entry.counts[i]||!Campaign.eligible(opt))return;
+      const names=new Set(item.appeals);
+      if(e.target.checked)names.add(opt.name);else names.delete(opt.name);
+      if(names.size)item.appeals=[...names];else delete item.appeals;
+      draftChanged();editor(editing,true);
+      dialog.querySelector('[data-appeal="'+i+'"]')?.focus({preventScroll:true});
+      return;
+    }
     if (e.target.dataset.report) {
       const key=e.target.dataset.report;
       if (key==="format") reportFormat=e.target.value;
@@ -740,7 +818,7 @@
     raw.title = title; raw.budget = budget;
     delete raw.noTournament;
     if($("tournament-rules").checked)raw.tournamentRules=true;else delete raw.tournamentRules;
-    if($("campaign").checked)raw.campaign=true;else delete raw.campaign;
+    applyCampaign(raw);
     const scenario=$("scenario").value;
     if(scenario){
       raw.scenario={id:scenario};

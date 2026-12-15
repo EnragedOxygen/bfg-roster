@@ -15,7 +15,11 @@ const Roster = (() => {
   // Compact shared rosters omit counts equal to initial. New purchases can use a different loadout.
   const startingQuantity = opt => opt.equipment ? 0 : initial(opt);
   const bound = (value,e) => typeof value === "function" ? value(e) : value;
-  const optionCost = (opt, qty, entry, roster) => opt.price ? opt.price(qty, entry, roster) : qty * (opt.cost || 0);
+  const listCost = (opt, qty, entry, roster) => opt.price ? opt.price(qty, entry, roster) : qty * (opt.cost || 0);
+  function optionCost(opt,qty,entry,roster) {
+    const cost=listCost(opt,qty,entry,roster);
+    return roster?.campaign ? Campaign.charge(entry,opt,qty,cost) : cost;
+  }
   const maximum = (opt, entry, roster) => opt.limit ? opt.limit(entry, roster) : opt.max ?? 1;
   const number = value => Number.isSafeInteger(value) && value >= 0;
   function formFor(slug, section, name) {
@@ -83,8 +87,10 @@ const Roster = (() => {
         if (item[field].trim()) entry[field] = item[field].trim();
       }
       opts.forEach((opt,i)=>{ if (opt.legacyQuantity && !seen.has(i)) counts[i]=opt.legacyQuantity(entry); });
+      Campaign.checked(entry,item,roster.campaign);
       roster.entries.push(entry);
     }
+    Campaign.prepare(raw,roster);
     // Resolve squadron-wide purchases and linked profiles before pricing the ships.
     roster.scenario=raw.scenario?.id;
     for(const entry of roster.entries)if(roster.scenario==="ex")entry.exterminator=Fleet.q(entry,"Exterminator");
@@ -139,7 +145,7 @@ const Roster = (() => {
     roster.reminders = [...scenarioNotes,...(army.reminders?.(roster) ?? []),...(roster.tournament?.notes||[])];
     roster.pool = army.pool?.(roster) || "";
     for (const entry of roster.activations) {
-      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined, entry.flagship, entry.gubbins, entry.xenolance]);
+      const key = JSON.stringify([entry.section, entry.name, entry.counts, entry.total, entry.customName, entry.description, entry.carrier, entry.widowmakers, entry.crewShared, entry.combined, entry.flagship, entry.gubbins, entry.xenolance, entry.appeals]);
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key).push(entry);
     }
@@ -179,5 +185,5 @@ const Roster = (() => {
     for (const source of new Set(sources.filter(url => url && url !== info.url))) lines.push(source);
     return lines.join("\n");
   }
-  return {displayTitle, create, add, addEscorts, decode, portable, problems, format, composition, counted, groupName, formFor, options, optionCost, startingCost, maximum, uuid};
+  return {displayTitle, create, add, addEscorts, decode, portable, problems, format, composition, counted, groupName, formFor, options, listCost, optionCost, startingCost, maximum, uuid};
 })();
