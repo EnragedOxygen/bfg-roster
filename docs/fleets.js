@@ -319,6 +319,7 @@ const commander=e=>selected(e,"Commander")||(q(e,"Lead main fleet")?selected(e,"
   (e.promotion?{name:e.promotion.title}:undefined);
 const cap=h=>"BGHCL".includes(h.type);
 const isCapital=e=>cap(e.form)||e.form.id==="Conveyor";
+const batchShip=f=>f.type==="E"||f.type==="T"&&f.id!=="Conveyor"&&["traders","pirates"].includes(f.fleet);
 const colossal=e=>["Hulk","Fortress"].includes(e.form.id);
 const commandPrices={
  navy:"Fleet Admiral (Ld 8):50|Admiral (Ld 9):100|Solar Admiral (Ld 10):150",
@@ -454,7 +455,7 @@ function setup(f) {
       pick("Xenolance roll",xenolances,0,1,{conditional:true,configuration:true,limit:e=>Number(usesLance(e))});
     }
  if(id!=="Blackship"&&o.some(v=>v.name.includes("Inquisitor")))add("Radical");
- if(a==="xenos"&&native&&race==="IN"&&cap(f))add(type==="C"?"Dorsal bombardment cannon":"Prow bombardment cannon",id==="Dauntless"?0:type==="C"?10:5);
+ if(a==="xenos"&&race==="IN"&&(native&&cap(f)||m==="reserve"&&is("Lunar Gothic")))add(type==="C"?"Dorsal bombardment cannon":"Prow bombardment cannon",id==="Dauntless"?0:type==="C"?10:5);
  if(a==="dominion"&&m==="reserve"&&"BGH".includes(type)){add("Space Marine Captain",25);add("Honor Guard",10);}
  if(a==="dominion"&&id==="Vanguard")add("Terminator Boarding Party",15);
     if((m==="venerable"||is("Barge Strike"))&&["crusade","dominion"].includes(a)){
@@ -482,7 +483,7 @@ function setup(f) {
   if(id==="Dauntless")add("Prow torpedoes",0,a==="xenos"&&native?{min:1}:{});
   if(id==="Despoiler")add("Prow torpedoes",10);
   if(id==="Repulsive"){add("Additional shield",15,{note:"Repulsive · p. 203"});add("45cm dorsal lances",10,{note:"Bringer of Despair · p. 203"});}
-  if(id==="Strike")add("Additional shield",15);
+  if(id==="Strike")add("Additional shield",15,{note:"Strike Cruiser · p. 157"});
   if(is("Strike gStrike cStrike"))pick("Strike variant","Prow torpedoes"+(id==="cStrike"?"":"|Bombardment cannon|Lance:20"));
  }
  if(["black","legion"].includes(a)&&cap(f)&&m!=="det"&&m!=="demi"&&m!=="guest"){
@@ -498,7 +499,7 @@ function setup(f) {
  }
  if(a==="nemesis")add("Renegade Captain",25);
  if(id==="Dethroner")add("Reduced launch bays",0,a==="nemesis"?{min:1}:{});
- if(a==="dark")add("Incubi Bodyguards",10);
+ if(a==="dark")add("Incubi Bodyguards",10,{batch:false});
  if(is("Torture Succubus Corsair")){
   const values={Torture:"Torpedoes:20|Phantom lance:20|Impaler:20|Launch bays:40",Succubus:"Torpedoes:25|Phantom lance:20|Weapons battery:20|Impaler:15",Corsair:"Torpedoes|Phantom lance|Weapons battery|Impaler"};
   pick("Prow",values[id],id==="Corsair"?1:0);add("Mimic Engine",type==="E"?5:20);
@@ -519,9 +520,12 @@ function setup(f) {
  }
  // Legacy links may name the firing mode. Both remain available during play (p. 275).
     if(id==="Hammer")add("Prow torpedoes",0,{conditional:true,limit:e=>q(e,"Prow torpedoes")?1:0,note:"Both firing modes included · p. 275"});
- if(id==="Merchant"){add("6 hits",15);add("Ion cannons");}
- if(id==="Explorer")add("Bor’kan configuration");
- if(id==="Hero")add("Tolku configuration");
+ // Keep the original binary flags in old links. An unset flag denotes the
+ // other named configuration, not an incomplete equipment choice.
+ const config=(name,label,defaultLabel)=>add(name,0,{group:"Configuration",mountChoice:true,label,defaultLabel});
+ if(id==="Merchant"){add("6 hits",15);config("Ion cannons","Dal’yth · Ion cannons","Ke’lshan · Gravitic hooks");}
+ if(id==="Explorer")config("Bor’kan configuration","Bor’kan · Mk XXIV","Vash’ya · Mk XXIII");
+ if(id==="Hero")config("Tolku configuration","Tolku · Railguns","Vash’ya · Ion cannons");
  if(id==="Protector")pick("Configuration","Assault|Support",1);
  if(id==="Emissary")pick("Configuration","Assault|Support|Support · Railguns",1);
  if(id==="Hive"){
@@ -562,7 +566,7 @@ function setup(f) {
  }
  if(m==="venerable"&&id!=="Seditio"&&WEAPONS[f.page]?.some(row=>/^Prow/.test(row[0])))add("Refit · S6 torpedoes");
  if(a==="clanz"&&id!=="Rok"){
-  add("Imperial Navy Refit",20);
+  add("Imperial Navy Refit",20,{batch:false});
   if(cap(f)){add("Traktor Field");if(is("Terror Hammer"))add("Assault Karrier");if(is("Terror Kill Basha"))add("Shokk-Attack Lance");}
  }
  if(id==="Grunt")add("Traktor Field",0,{min:1});
@@ -596,7 +600,7 @@ function setup(f) {
       }
     }
     if(type==="E"&&native&&a!=="mechanicus"&&fleets[a].some(h=>h.mode==="det"))add("RT auxiliary");
- if(type==="E"||id==="Rok"||["pirates","traders"].includes(a)&&type==="T"&&id!=="Conveyor")add("Squadron",0,{max:99,note:"0 = auto · same number = same squadron"});
+ if(batchShip(f)||id==="Rok")add("Squadron",0,{max:99,note:"0 = auto · same number = same squadron"});
  if(cap(f)&&race!=="TY")add("Squadron",0,{max:99,note:"0 = independent · capital ships only · p. 39"});
  if(m==="det"||id==="Blackship")add("Combined Squadron",0,{max:99,note:id==="Blackship"?"Enter the Squadron number for regular escorts. Gravhook escorts join automatically · p. 165":"0 = separate · enter the escort Squadron number · p. 179"});
  if(a==="traders"&&id==="Cargo")add("Transport role",0,{note:"Exempt from the RT escort squadron limit · p. 186"});
@@ -613,7 +617,11 @@ function setup(f) {
       conditional:true,configuration:true,note:"Prow system number · p. 75",
       limit:(e,r)=>r.scenario!=="ex"||q(e,"Daemonship")?0:Reference.exempt(e)?1:Reference.arms(e,false,true).filter(row=>/^Prow/i.test(row[0])).length
     });
-    f.validate=checkShip;
+ // The old Traktor Field choice already selects the large base on Clanz ships.
+ const field=o.find(v=>v.name==="Traktor Field"&&v.max!==0);
+ if(field)field.base=true;
+ else add("Large base",0,{base:true});
+ f.validate=checkShip;
 }
 
 const hasPrioress=r=>r.entries.some(e=>q(e,"Sororitas Prioress")&&!q(e,"Radical")&&(q(e,"Hereticus Inquisitor")||q(e,"Hereticus Lord Inquisitor")));
@@ -628,6 +636,7 @@ function checkShip(e,r){
  const {id,fleet:a,options}=e.form, cmd=commander(e), err=[];
  const has=k=>q(e,k)>0;
  const requires=(cond,text)=>{if(!cond)err.push(text);};
+ if(e.form.retired)err.push(tr("Замените старый крейсер RT на обычный крейсер или Exploration.","Replace this retired RT cruiser with a regular cruiser or Exploration."));
  const rr=selected(e,"Re-rolls");
  if(r.campaign){
   if(e.promotion&&["Chaos Lord","Renegade Captain","Space Marine Captain"].some(has))err.push("One officer per ship.");
@@ -731,7 +740,7 @@ function quotas(r){
   const eligible=h=>pool(h.type)===code&&isReserve(h)&&
    !(a==="mechanicus"&&(code==="E"||h.mode==="marine"))&&!(a==="traders"&&code==="B");
   if(!fleets[a].some(eligible))continue;
-  const support=all.filter(e=>pool(e.form.type)===code&&(native(e)||e.form.mode==="venerable")&&
+  const support=all.filter(e=>pool(e.form.type)===code&&(native(e)||e.form.mode==="venerable"||e.form.id==="Bastion")&&
    (a!=="traders"||cap(e.form))).length;
   const taken=all.filter(e=>eligible(e.form));
   const spent=taken.reduce((n,e)=>n+costs(e.form),0);
@@ -781,7 +790,7 @@ function validate(r) {
   max(tr("Командующие","Commanders"),cmds.length,allowed);
  }
  for(const row of quotas(r)){
-  check(row.spent<=row.support,tr("Резерв","Reserves")+" · "+types[row.code]+" · "+tr("нужно штатных кораблей","native hulls required")+" "+row.spent+", "+tr("есть","available")+" "+row.support+" (p. 45)");
+  check(row.spent<=row.support,tr("Резерв","Reserves")+" · "+types[row.code]+" · "+tr("нужно подходящих кораблей","eligible hulls required")+" "+row.spent+", "+tr("есть","available")+" "+row.support+" (p. 45)");
  }
  if(mode("demi"))check(all.filter(e=>e.form.mode==="demi").reduce((sum,e)=>sum+e.total,0)*2<=budget,"Demiurg Bastion · ≤ 50% of game limit (p. 310).");
  const noLeader=r.campaign&&!cmds.length;
@@ -832,7 +841,7 @@ function validate(r) {
   if(marine)check(!navy.length&&!alien,"Space Marine capital ships · no Navy capital ships or xenos (p. 133).");
   max("Strike Cruisers",count("Strike"),Math.floor(local/3));
   max("Battle Barges",count("Barge"),Math.floor(count("Strike")/3));
-  max("Imperial Navy reserves",navy.length,Math.floor(local/3));
+  max("Imperial Navy reserves",navy.length,Math.floor((local+count("Bastion"))/3));
   const borrowed=all.filter(e=>!native(e)&&["reserve","marine","guest"].includes(e.form.mode)&&e.form.id!=="Punisher"&&!["Kroot","Stronghold","Bastion"].includes(e.form.id));
   const donorsFor=borrowed.filter(e=>cap(e.form));
   if(donorsFor.length)for(const e of borrowed.filter(e=>e.form.type==="E")){
@@ -1006,6 +1015,8 @@ function validate(r) {
 function composition(e,r,framed=false){
  const options=e.form.options.flatMap((o,i)=>{
   const v=e.counts[i];
+  if(o.base&&o.name==="Large base")return [];
+  if(o.defaultLabel)return [v?o.label:o.defaultLabel];
   if(e.combined&&o.name==="Squadron")return [];
   if(framed&&(o.escort||["Skwadron","Squadron","Combined Squadron"].includes(o.name)))return [];
   if(!v||o.name==="Carrier"||o.name==="Random Navy Crew Skill"&&e.crewShared)return [];
@@ -1013,6 +1024,7 @@ function composition(e,r,framed=false){
   if(e.promotion?.grants.includes(o.name))return [];
   return ["Skwadron","Squadron","Combined Squadron"].includes(o.name)?[o.name+" "+v]:[(v===1?"":v+" × ")+o.name+(Campaign.awarded(e,o.name)?" (Appeals)":"")];
  });
+ if(Reference.largeBase(e))options.push(tr("Большая база 60 мм","Large base 60mm"));
  if(e.form.id==="Flame")options.push("Aspect Warrior Fighting Crew · included");
     if(e.officerAward)options.unshift(e.officerAward+" (Appeals)");
  if(e.promotion)options.unshift(Campaign.summary(e.promotion));
@@ -1039,15 +1051,37 @@ function notes(f){
  return f.section+" · BBGM pp. "+distinct(pages).join(", ");
 }
 for(const [id,forms] of Object.entries(fleets)){
- const sections=[];
+ // Catalog rows are unique. Alternate acquisition routes and historical
+ // names are still resolvable by section + name in JSON and compact links.
+ const sections=[],otherForms=new Map(),catalogue=[];
+ const alias=(old,form)=>{
+  if(!otherForms.has(old.section))otherForms.set(old.section,new Map());
+  otherForms.get(old.section).set(old.name,form);
+ };
  for(const f of forms){
   setup(f);
   f.note=notes(f);
+  if(f.mode==="venerable"&&f.id==="cVengeance"){
+   alias(f,forms.find(g=>g.id==="Vengeance"&&g.mode==="venerable"));continue;
+  }
+  if(id==="pirates"&&f.mode==="native"&&keys(rtAll).includes(f.id)&&f.id!=="Exploration"){
+   f.retired=true;alias(f,f);continue;
+  }
+  if(f.mode==="guest"&&tau.includes(id)){
+   alias(f,forms.find(g=>g.mode==="merc"&&g.id===f.id));continue;
+  }
+  if(f.mode==="guest"&&f.id==="Bastion"){
+   const direct=forms.find(g=>g.mode==="demi"&&g.id==="Bastion");
+   direct.otherSection=f.section;f.otherSection=direct.section;
+   alias(f,f);continue;
+  }
+  catalogue.push(f);
   let group=sections.find(s=>s.name===f.section);
   if(!group){group={name:f.section,forms:[]};sections.push(group);}
   group.forms.push(f);
  }
- registerArmy(id,{sections,composition,validate,prepare:r=>Squadrons.prepare(r),reminders:r=>Squadrons.reminders(r)});
+ fleets[id]=catalogue;
+ registerArmy(id,{sections,otherForms,composition,validate,prepare:r=>Squadrons.prepare(r),reminders:r=>Squadrons.reminders(r)});
 }
-return {isCapital,colossal,quotas,traderSlots,tauDemiurg,supportCruiser,avengerPair,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
+return {isCapital,colossal,batchShip,quotas,traderSlots,tauDemiurg,supportCruiser,avengerPair,gravEscorts,usesLance,fleets,types,isReserve,q,commander,hulls,hasPrioress,gubbin};
 })();

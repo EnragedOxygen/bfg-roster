@@ -328,3 +328,11 @@ dialog::backdrop{background:#1420249c}
 .squad-links button[aria-pressed=true]{background:#28594b;border-color:#28594b;color:white}
 #escort-total{font-variant-numeric:tabular-nums}
 @media(max-width:420px){.tournament-grid{gap:0 10px}.tournament-grid,.lance-arcs{font-size:.72rem}.tourney{padding-bottom:8px}}
+.batch-options{margin:12px 0 6px;border:1px solid #c8d7ce;border-radius:5px;padding:4px 12px 8px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(204px,100%),1fr));gap:0 12px;min-width:0}
+.batch-options legend{font-weight:700;font-size:.92rem}
+.ship-check{display:flex;align-items:center;gap:9px;min-height:38px;cursor:pointer;font-size:.88rem;color:#243b38;overflow-wrap:anywhere}
+.ship-check input{flex:none;accent-color:#28594b;width:17px;height:17px;margin:0}
+.base-choice{margin:12px 0;padding:8px 10px;background:#f1f5ee;border-radius:4px;flex-wrap:wrap}
+.base-choice small{margin-left:auto;color:#475f5a}
+.base-choice:has(:disabled){cursor:default}
+.escort-fields select,#ship-clan{min-width:0;width:100%;text-overflow:ellipsis}

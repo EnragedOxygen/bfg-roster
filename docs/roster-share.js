@@ -418,7 +418,8 @@ const SHARE_NAMES_V1 = [
  "Main Pirate Captain",
  "Carrier",
  "Melta Torpedoes",
- "Torpedo Bommerz"
+ "Torpedo Bommerz",
+"Large base"
 ];
 const RosterShare = (() => {
   // v1 uses "~" between rows and "." between fields. Names are permanent base-36 codes

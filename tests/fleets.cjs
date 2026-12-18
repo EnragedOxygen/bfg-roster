@@ -157,11 +157,11 @@ test("BBGM 190–191 · rival legions and CSM restrictions",()=>{
  assert.equal(warnings(chosen),"");
  assert.equal(Reference.stats(chosen.entries[0])[0],"Cruiser/9");
 });
-test("BBGM 185, 308, 310 · hired ships do not unlock more reserve slots",()=>{
+test("BBGM 185, 308, 310 · Bastions count for cruiser reserves, hired RT ships do not",()=>{
  const rt=build("gothic",["Lunar","Lunar","Lunar","Exploration","Armageddon"]);
  assert.equal(quota(rt).spent,6);assert.equal(quota(rt).support,3);
  const merc=build("gothic",[["Bastion","demi"],"Lunar"],450);
- assert.match(warnings(merc),/50%/);assert.equal(quota(merc).support,1);
+ assert.match(warnings(merc),/50%/);assert.equal(quota(merc).support,2);
  const kroot=build("commerce",[["Kroot","merc",{"+2 HP":2,"+15cm range":1}]]);
  assert.equal(kroot.total,210);assert.equal(Reference.stats(kroot.entries[0])[0],"Special/14");
 });
@@ -356,7 +356,7 @@ test("Calixis uses shared slots, excluded fleets cannot hire Bastion, Mechanicus
  const mixed=[ship("Lunar",{"Fleet Admiral (Ld 8)":1}),"Lunar","Lunar","Lunar","Strike","Dominator"];
  const short=build("calixis",mixed,1500);
  assert.equal(quota(short).spent,5);
- assert.match(warnings(short),/native hulls required 5, available 4/);
+ assert.match(warnings(short),/eligible hulls required 5, available 4/);
  assert.equal(warnings(build("calixis",[...mixed,"Lunar"],1500)),"");
  for(const a of ["knights","nemesis","dark"])assert.ok(!find(a,"Bastion"),a);
  assert.ok(find("gothic","Bastion","demi"));
@@ -410,7 +410,7 @@ test("Chaos light cruisers use started 1,500s, Blackstones use complete 1,250s",
   assert.equal(warnings(build("black",[...core,id],1499)),"",id);
   assert.ok(warnings(build("black",pair,1500)).includes(find("black",id).name+" · 2 / 1"),id);
   assert.equal(warnings(build("black",pair,1501)),"",id);
-  assert.match(warnings(build("black",["Carnage",id],1501)),/native hulls required/);
+  assert.match(warnings(build("black",["Carnage",id],1501)),/eligible hulls required/);
  }
  for(const a of ["black","legion"]){
   const lead=ship("Carnage",a==="black"?{"Warmaster (Ld 8)":1}:{"CSM Warmaster":1});
@@ -567,7 +567,7 @@ test("BBGM 45, 118–130 · reserve order, replacement, support and native limit
       const r=build("gothic",entries,3000);
       assert.equal(quota(r).support,n);
       assert.equal(quota(r).spent,6);
-      assert.equal(/native hulls required/.test(warnings(r)),n<6);
+      assert.equal(/eligible hulls required/.test(warnings(r)),n<6);
     }
     const battleship=build("gothic",[...local,"Emperor"],3000);
     assert.equal(/Battleships/.test(warnings(battleship)),n<3);
@@ -859,10 +859,10 @@ test("Group ruling 9 · independent Rogue Trader allowances and one shared battl
     const r=fleet(full);
     assert.equal(warnings(r),"");
     assert.deepEqual(Fleet.traderSlots(r),{local,limit,reserve:limit,demiurg:limit,kroot:limit,allies:3*limit,battleship:0});
-    assert.equal(quota(r).support,local);
-    assert.equal(quota(r).free,0);
+    assert.equal(quota(r).support,local+limit);
+    assert.equal(quota(r).free,Math.floor((local+limit)/3)-limit);
     const over=warnings(fleet([...full,...trio]));
-    assert.match(over,/native hulls required/);
+    assert.equal(/eligible hulls required/.test(over),local+limit+1<3*(limit+1));
     assert.match(over,/Demiurg ·/);
     assert.match(over,/Kroot Warsphere ·/);
     if(limit)assert.equal(warnings(fleet([...full,emperor])),"");
@@ -1034,7 +1034,7 @@ test("BBGM 415 §§2.7–2.8,2.11–2.12 · fitted launch bays, refits, mines an
   assert.doesNotMatch(warnings(nine),/§2.8/);
   assert.match(nine.reminders.join(" "),/8 Attack Craft/);
   assert.equal(tour("crusade",[ship("Strike",{"Prow torpedoes":1})]).tournament.bays,0);
-  assert.match(warnings(tour("gothic",[ship("Mars",{"Targeting Matrix":1})])),/§2\.11.*Targeting Matrix/);
+  assert.doesNotMatch(warnings(tour("gothic",[ship("Mars",{"Targeting Matrix":1})])),/§2\.11/);
   assert.doesNotMatch(warnings(tour("gothic",[ship("Dictator",{"Torpedo bombers":1}),ship("Lunar",{"Special torpedoes":1})])),/§2.11/);
 });
 test("Group ruling · Strike Cruiser and Repulsive class shields are legal under §2.11",()=>{
@@ -1386,7 +1386,7 @@ test("Cross-faction variants · named upgrades stay local, class and mandatory o
  assert.ok(!available("traders","Murder","Lance gun decks","reserve"));
  assert.ok(!available("dominion","Repulsive","Additional shield","venerable"));
  assert.equal(Fleet.q(build("xenos",["Dauntless"]).entries[0],"Prow torpedoes"),1);
- assert.match(warnings(tour("dominion",[ship("Overlord",{"Fleet Matrix Relay":1},"reserve")])),/§2\.11/);
+ assert.doesNotMatch(warnings(tour("dominion",[ship("Overlord",{"Fleet Matrix Relay":1},"reserve")])),/§2\.11/);
  const saved=campaignFleet("traders","Repulsive",{"45cm dorsal lances":1},{campaign:false});
  const old=RosterShare.decode(RosterShare.encode(saved,Roster.decode(saved)));old.entries[0].id=Roster.uuid();
  assert.match(warnings(Roster.decode(old)),/Named variant Bringer of Despair/);
@@ -1482,4 +1482,165 @@ test("Campaign command still applies to the whole fleet without a purchased rank
  assert.equal(Fleet.commander(r.entries[0]).name,"Exalted Champion of Khorne");
  assert.ok(r.entries.every(e=>e.khorneFleet));
  assert.match(warnings(r),/Khorne · no Devastation/);
+});
+
+test("Catalogue · one VBB Vengeance, one Bastion and only native Tau allies, old sections still open",()=>{
+  const read=(a,section,name,choices=[])=>{
+    const raw=Roster.create(a);
+    raw.entries.push({section,name,id:Roster.uuid(),choices});
+    const old=Roster.decode(raw),saved=RosterShare.decode(RosterShare.encode(raw,old));
+    saved.entries[0].id=Roster.uuid();
+    const r=Roster.decode(saved);
+    assert.equal(r.total,old.total);
+    assert.equal(warnings(r),warnings(old));
+    return r;
+  };
+  for(const a of ["crusade","dominion"]){
+    const ships=Fleet.fleets[a].filter(f=>f.mode==="venerable"&&f.name.includes("Vengeance"));
+    assert.deepEqual(ships.map(f=>f.id),["Vengeance"]);
+    const r=read(a,"Venerable Battle Barges","VBB · Chaos Vengeance",[["Terminator Boarding Party",1]]);
+    assert.equal(r.entries[0].form.id,"Vengeance");assert.equal(r.total,280);
+  }
+  for(const [a,forms] of Object.entries(Fleet.fleets)){
+    assert.ok(forms.filter(f=>f.id==="Bastion").length<=1,a);
+    if(!find(a,"Bastion","demi"))continue;
+    const r=read(a,"Allied vessels","Demiurg Bastion");
+    assert.equal(r.entries[0].form.mode,"guest");
+    assert.match(warnings(r),/Rogue Trader/);
+    assert.doesNotMatch(warnings(build(a,["Bastion"],1250)),/Rogue Trader · 1 cruiser/);
+  }
+  for(const a of ["commerce","protection"])for(const id of ["Bastion","Stronghold","Kroot"]){
+    const matches=Fleet.fleets[a].filter(f=>f.id===id);
+    assert.deepEqual(matches.map(f=>f.mode),["merc"]);
+    const r=read(a,"Allied vessels",matches[0].name);
+    assert.equal(r.entries[0].form.mode,"merc");
+    assert.doesNotMatch(warnings(r),/Rogue Trader/);
+    if(id!=="Kroot")assert.match(warnings(r),/Demiurg · 1 \/ 0/);
+  }
+  assert.deepEqual(Fleet.fleets.pirates.filter(f=>f.race==="RT"&&"CL".includes(f.type)).map(f=>f.id),["Exploration"]);
+  const old=read("pirates","Cruisers","RT Lunar",[["Pirate Captain",1]]);
+  assert.equal(old.total,245);assert.match(warnings(old),/retired RT/);
+});
+
+test("Bastion unlocks reserves without spending a slot or supporting battleships",()=>{
+  for(const [a,id,home] of [["gothic","Endeavour","Lunar"],["mechanicus","Lunar","mLunar"]]){
+    const r=build(a,[home,"Bastion","Bastion",id],1250);
+    const v=quota(r);
+    assert.deepEqual([v.support,v.n,v.spent,v.free],[3,1,3,0]);
+    assert.doesNotMatch(warnings(r),/eligible hulls required|Imperial Navy reserves/);
+    assert.match(warnings(build(a,[home,"Bastion",id],1250)),/eligible hulls required/);
+  }
+  const short=tour("gothic",["Lunar","Bastion","Bastion","Emperor"]);
+  assert.match(warnings(short),/§2\.10.*need 3, have 1/);
+  const rt=build("traders",[...squad(5,"Exploration"),"Transport","Bastion","Lunar","Lunar"],3000);
+  assert.equal(quota(rt).support,6);assert.equal(Fleet.traderSlots(rt).limit,1);
+  assert.doesNotMatch(warnings(rt),/eligible hulls required/);
+});
+
+test("Tournament · purchased refits, allied Mimic Engines and Tyranid Vanguard",()=>{
+  for(const [a,id,mode,cost] of [["dark","Torture","native",20],["traders","Succubus","reserve",20],
+    ["dark","Corsair","native",5],["traders","Corsair","aux",5],["pirates","Corsair","xeno",5]]){
+    const r=tour(a,[ship(id,{"Mimic Engine":1},mode)]);
+    assert.equal(r.total,find(a,id,mode).cost+cost);
+    assert.doesNotMatch(warnings(r),/§2\.11|Mimic Engine/);
+  }
+  const list=n=>tour("vanguard",Array.from({length:n},(_,i)=>squad(6,"Kraken",{"Massive claws":1,Squadron:i+1})).flat());
+  assert.equal(list(5).tournament.minCapital,0);
+  assert.doesNotMatch(warnings(list(5)),/§2\.6/);
+  assert.match(warnings(list(4)),/§2\.6.*4 \/ 5/);
+  assert.match(warnings(tour("hive",["Hive"])),/§2\.6.*Capital ships · 1 \/ 3/);
+});
+
+test("Transport squadrons and batch equipment · individual choices and shared skill",()=>{
+  for(const id of ["Transport","Q","Carrier","Freighter"]){
+    const raw=Roster.create("traders"),f=find("traders",id);
+    Roster.addEscorts(raw,f,3,{Squadron:4});
+    const r=Roster.decode(raw);
+    assert.equal(r.squadrons.frames.get("e4").size,3);
+    assert.equal(r.squadrons.rtCount,0);
+    assert.equal(r.total,3*f.cost);
+  }
+  const mixed=build("traders",["Transport","Q","Freighter"]);
+  assert.equal(mixed.squadrons.frames.get("a1").size,3);
+  assert.match(warnings(build("traders",numbered(7,"Transport",2))),/2–6/);
+  assert.throws(()=>Roster.addEscorts(Roster.create("traders"),find("traders","Conveyor"),2));
+  for(const [a,id,choices,option] of [["gothic","Cobra",{Widowmakers:1},"Widowmakers"],
+    ["dark","Corsair",{Impaler:1,"Mimic Engine":1},"Mimic Engine"],["traders","Cargo",{"Random Navy Crew Skill":1},"Random Navy Crew Skill"]]){
+    const raw=Roster.create(a),form=find(a,id);
+    Roster.addEscorts(raw,form,3,{...choices,Squadron:7});
+    const r=Roster.decode(raw);
+    assert.ok(r.entries.every(e=>Fleet.q(e,option)));
+    assert.equal(r.total,3*form.cost+(id==="Cargo"?10:id==="Corsair"?15:0));
+  }
+});
+
+test("Ordo Xenos · Imperial reserve cruisers may add a dorsal bombardment cannon",()=>{
+  for(const id of ["Lunar","Gothic"]){
+    const e=build("xenos",[ship(id,{"Dorsal bombardment cannon":1},"reserve")]).entries[0];
+    assert.equal(e.total,190);
+    assert.deepEqual(Reference.arms(e).at(-1),["Dorsal Bombardment Cannon","30cm","3","L/F/R"]);
+    assert.ok(!find("gothic",id).options.some(o=>o.name==="Dorsal bombardment cannon"));
+  }
+  assert.ok(!find("xenos","Punisher","reserve").options.some(o=>o.name.includes("bombardment")));
+});
+
+test("Tau · binary configuration choices still decode from old flags with matching profiles and hooks",()=>{
+  for(const [id,flag,name,alt] of [["Merchant","Ion cannons","Ke’lshan","Dal’yth"],["Hero","Tolku configuration","Vash’ya","Tolku"],
+    ["Explorer","Bor’kan configuration","Vash’ya","Bor’kan"]]){
+    const form=find("commerce",id);
+    assert.equal(form.options.find(o=>o.name===flag).group,"Configuration");
+    const a=build("commerce",[id]),b=build("commerce",[ship(id,{[flag]:1})]);
+    assert.equal(a.total,b.total);
+    assert.ok(Roster.composition(a.entries[0],a).includes(name));
+    assert.ok(Roster.composition(b.entries[0],b).includes(alt));
+    assert.notDeepEqual(Reference.arms(a.entries[0]),Reference.arms(b.entries[0]));
+    if(id==="Merchant"){
+      assert.equal(Squadrons.hooks(a.entries[0])[1],2);
+      assert.equal(Squadrons.hooks(b.entries[0])[1],0);
+    }
+  }
+});
+
+test("Bases · fixed hull exceptions, current HP and shields, zero-cost manual choice and export",()=>{
+  for(const [a,id,opts] of [["corsairs","Void",{}],["protection","Custodian",{}],["waaagh","Grunt",{}],
+    ["gothic","Emperor",{}],["black","Repulsive",{"Additional shield":1}],["commerce","Kroot",{"+2 HP":1}],
+    ["commerce","Kroot",{"+1 Shield":1}],["black","Repulsive",{Nurgle:1}]]){
+    const r=build(a,[ship(id,opts)]);
+    assert.ok(Reference.baseRule(r.entries[0]),id);
+    assert.match(Roster.composition(r.entries[0],r),/Large base 60mm/);
+  }
+  const raw=campaignFleet("gothic","Lunar",{"Large base":1},{campaign:false});
+  Roster.add(raw,"Cruisers",find("gothic","Lunar"));
+  const r=Roster.decode(raw);
+  assert.equal(r.total,360);assert.equal(r.groups.length,2);
+  assert.equal(Reference.largeBase(r.entries[1]),false);
+  assert.equal(Reference.baseRule(r.entries[0]),"");
+  const shared=RosterShare.decode(RosterShare.encode(raw,r));
+  shared.entries.forEach(e=>e.id=Roster.uuid());
+  const copy=Roster.decode(shared);
+  assert.equal(Reference.largeBase(copy.entries[0]),true);
+  assert.match(Roster.format(shared,copy),/Large base 60mm/);
+  assert.match(RosterReport.html(RosterReport.build(shared,copy,RosterReport.defaults),RosterReport.defaults),/Large base 60mm/);
+});
+
+test("BBGM 287 · each chosen Skwadron uses its own Warlord and re-rolls",()=>{
+ const group=(n,extra=0)=>[
+  ship("Kill",{Skwadron:n,Warlord:1,"+1 re-roll":extra}),
+  ...squad(3,"Brute",{Skwadron:n,Squadron:n})
+ ];
+ const move=(no,extra=0)=>build("clanz",[
+  ...group(3,extra),...group(8),ship("Basha",{Skwadron:3,Gunz:1}),ship("Basha",{Skwadron:no,Gunz:1})
+ ],1000);
+ const split=move(8);
+ assert.equal(warnings(split),"");
+ assert.equal(split.squadrons.frames.get("k3").size,5);
+ assert.equal(split.squadrons.frames.get("k8").size,5);
+ const over=move(3);
+ assert.equal(over.squadrons.frames.get("k3").size,6);
+ assert.match(warnings(over),/Skwadron 3 · 1 Tiddla/);
+ assert.equal(warnings(move(3,1)),"");
+ // Two Big Ships may satisfy two separate choices. A single Big Ship cannot.
+ assert.equal(warnings(move(8,1)),"");
+ assert.match(warnings(build("clanz",[...group(3,1),...group(8)],1000)),/Skwadron 3 · 1 Tiddla \+ 2 choices/);
+ assert.match(warnings(move(7)),/Skwadron 7 · 1 Warlord/);
 });

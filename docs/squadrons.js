@@ -136,7 +136,7 @@ const Squadrons=(()=>{
    check(!different(ships,sk),prefix+"same Warlord required (p. 287).");
    if(r.army==="armageddon"||ships.some(e=>q(e,"Space Marine Captain")))
     check(!different(ships,marine),prefix+"Space Marines must stay separate (pp. 119, 162).");
-   if(ships.some(e=>e.form.mode==="demi"))check(ships.every(e=>["Stronghold","Bastion"].includes(e.form.id)),prefix+"Demiurg only (p. 310).");
+   if(ships.some(e=>e.form.id==="Bastion"||e.form.id==="Stronghold"))check(ships.every(e=>["Stronghold","Bastion"].includes(e.form.id)),prefix+"Demiurg only (p. 310).");
    if(["black","legion","obscurus"].includes(r.army)){
     const marks=ships.map(e=>e.form.id==="Terminus"?"Nurgle":e.form.options.find((o,i)=>o.group==="Mark"&&e.counts[i])?.name).filter(Boolean);
     check(new Set(marks).size<=1,prefix+"incompatible Marks of Chaos (p. 190).");
@@ -204,8 +204,7 @@ const Squadrons=(()=>{
         state.roks.set(sk(rocks[0]),budget+1);
       }
     }
-  const list=all.filter(e=>(e.form.type==="E"||pirates&&e.form.type==="T"||
-   a==="traders"&&e.form.type==="T"&&e.form.id!=="Conveyor"&&sq(e))&&!gunship(e));
+  const list=all.filter(e=>Fleet.batchShip(e.form)&&!gunship(e));
   combined(r,list,check);
   const [lo,hi]=orks?[3,10]:a==="vanguard"?[6,12]:a==="hive"?[1,12]:pirates?[3,6]:[2,6];
   const kind=e=>{
@@ -275,9 +274,9 @@ const Squadrons=(()=>{
      }
     }
    }
-   // A lone unassigned Cargo Vessel can fill the transport slot (pp. 184, 186).
+   // A lone unassigned transport or Cargo Vessel can fill the transport slot (pp. 184, 186).
    // An explicit escort number still requires a legal squadron.
-   const loneCargo=a==="traders"&&!id&&size===1&&ships[0].form.id==="Cargo";
+   const loneCargo=a==="traders"&&!id&&size===1&&(ships[0].form.id==="Cargo"||ships[0].form.type==="T");
    const messengers=ships.filter(e=>e.form.id==="Messenger").length;
       const loneAllowed=size===1&&(messengers||ships[0].combined||loneCargo);
       if(id&&messengers&&["commerce","protection"].includes(a)){
@@ -492,7 +491,7 @@ const Squadrons=(()=>{
       if(any(e=>e.form.race==="AM"&&e.form.type!=="E"&&e.form.id!=="Ark"))notes.push("Gifts of the Omnissiah · Roll D6 per Mechanicus capital ship except the Ark. Re-roll inapplicable results. Select the Archmagos gift before rolling. Maximum two gifts (pp. 133–134, 149).");
     }
     if(any(e=>e.form.id==="Rok"&&r.army==="clanz"))notes.push("Rok Squadron · Use groups of one to four under the same Warlord (p. 287).");
-    if(any(e=>e.form.mode==="demi"))notes.push("Demiurg · No fleet commander, fleet re-rolls or mixed squadrons (p. 310).");
+    if(any(e=>e.form.id==="Bastion"||e.form.id==="Stronghold"))notes.push("Demiurg · No fleet commander, fleet re-rolls or mixed squadrons (p. 310).");
     if(r.army==="traders"&&any(e=>["reserve","merc"].includes(e.form.mode)))notes.push("Veteran Rogue Trader re-rolls exclude reserves and allies (p. 186).");
     if(r.army==="pirates"&&!r.campaign)notes.push("Pirate Captains · One re-roll each plus purchases. Use at most one per captain per turn. Xenos freebooters cannot use them (p. 188).");
     if(any(e=>Fleet.usesLance(e)&&!e.xenolance))notes.push("Xenolance · Roll D6 once for all Xenos Vessels in this fleet (p. 182).");

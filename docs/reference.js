@@ -22,7 +22,7 @@ const Reference=(()=>{
  }
  function summary(r){
   const rt=r.army==="traders";
-  const support=rt?tr("в расчёте","support"):tr("штатных","native");
+  const support=tr("в расчёте","support");
   const taken=rt?tr("взято","taken"):tr("резерв","reserves");
   return quotaRows(r).map(v=>v.label+" · "+(v.tau?"Tau Capital Ships":support)+" "+v.support+" · "+
     (v.tau?tr("взято","taken"):taken)+" "+v.n+" · "+tr("доступно","free")+" "+v.free+(v.marine!=null?" / SM "+v.marine:""));
@@ -30,11 +30,11 @@ const Reference=(()=>{
  function quota(r){
   const rows=quotaRows(r),rt=r.army==="traders";
   if(!rows.length)return "";
-  const explanation=tau(r)?tr("Для резерва учитываются только штатные корабли. На каждые три Tau Capital Ships можно взять один Bastion или Stronghold. Эта квота не расходует Support.",
-    "Only native ships unlock reserves. Every three Tau Capital Ships allow one Bastion or Stronghold. This separate quota does not spend Support."):rt?tr("Каждые 3 своих крейсера дают по одному месту для резервного крейсера, Demiurg и Kroot. Три покупки из этих категорий в сумме открывают один союзный линкор. Максимум один Stronghold.",
-    "Every 3 Rogue Trader cruisers allow one reserve cruiser, one Demiurg and one Kroot Warsphere independently. Three purchases from these categories combined unlock one allied battleship. Maximum one Stronghold."):
-    tr("Только штатные корабли. На каждый резервный нужно три того же класса. Лимиты флота проверяются отдельно.","Only native ships count. Each reserve needs three of its class. Fleet limits apply separately.");
-  return '<details class="quotabox" open><summary>'+(tau(r)?tr("Резервы и союзники","Reserves and allies"):tr("Резервы","Reserves"))+' <span>BBGM · '+(rt?"186":tau(r)?"45, "+ARMY_INDEX[r.army].page:"45")+'</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+(tau(r)?tr("В расчёте¹","Ships¹"):rt?tr("В расчёте¹","Support¹"):tr("В строю¹","Native¹"))+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
+  const explanation=tr("На резервный корабль нужны три штатных корабля того же класса.","Each reserve needs three native ships of its class.")+
+    (Fleet.fleets[r.army].some(f=>f.id==="Bastion")?tr(" Bastion тоже считается крейсером для резервов."," Bastions also count as cruisers for reserves."):"")+
+    (tau(r)?tr(" На каждые три Tau Capital Ships можно взять один Bastion или Stronghold."," Every three Tau capital ships allow one Bastion or Stronghold."):
+      rt?tr(" На три собственных крейсера RT можно независимо взять по одному Demiurg и Kroot. Три союзника или резерва в сумме открывают один союзный линкор."," Each three RT cruisers also allow one Demiurg and one Kroot independently. Three allies or reserves combined unlock one allied battleship."):"");
+  return '<details class="quotabox" open><summary>'+(tau(r)?tr("Резервы и союзники","Reserves and allies"):tr("Резервы","Reserves"))+' <span>BBGM · '+(rt?"186":tau(r)?"45, "+ARMY_INDEX[r.army].page:"45")+'</span></summary><table><thead><tr><th>'+tr("Класс","Class")+'</th><th>'+tr("В расчёте¹","Ships¹")+'</th><th>'+tr("Взято","Taken")+'</th><th>'+tr("Доступно","Free")+'</th></tr></thead><tbody>'+
     rows.map(v=>'<tr'+(v.over?' class="overquota"':'')+'><td>'+v.label+'</td><td>'+v.support+'</td><td>'+v.n+'</td><td>'+v.free+(v.marine!=null?' · SM '+v.marine:'')+'</td></tr>').join("")+
     '</tbody></table><p>¹ '+explanation+
     (r.army==="calixis"?tr(" Для Space Marines в Calixis нужно два. Квота общая."," Calixis Space Marines use two instead, from the same pool."):"")+'</p></details>';
@@ -65,6 +65,17 @@ const Reference=(()=>{
   if(e.form.id==="Conveyor"){row[3]=String(+row[3]+has("Repair Tender"));row[1]=(15+5*has("Fuel Tanker"))+"cm";}
   return row;
  }
+ // BBGM p. 7 and hull-specific Tractor Fields. Re-evaluate the *fitted*
+ // profile so a temporary upgrade never overwrites the user's base choice.
+ function baseRule(e){
+  const special={Void:233,Grunt:280,Custodian:298}[e.form.id];
+  if(special)return "BBGM "+special;
+  const row=stats(e);
+  if(Number(row?.[0].split("/").at(-1))>=11)return "11+ Hits";
+  if(Number(row?.[3])>=3)return "3+ Shields";
+  return "";
+ }
+ const largeBase=e=>!!(baseRule(e)||q(e,"Large base")||q(e,"Traktor Field"));
  const exempt=e=>e.form.mode==="venerable"||["Killer","Fortress","Barge","gBarge"].includes(e.form.id);
   function arms(e,beforePayload=false,beforeScenario=false){
     const rows=profile(e,beforePayload);
@@ -215,12 +226,13 @@ const Reference=(()=>{
   if(f.mode==="venerable")hints.push("0–1 · ≥ 1,000 pts. Counts as a Battle Barge, keeps original hull type for reserves.");
   if(f.mode==="det")hints.push("0–1 Rogue Trader reserve cruiser (p. 185).");
   if(f.mode==="marine"&&a==="mechanicus")hints.push("1 Strike Cruiser per 3 Mechanicus capital ships. 1 Battle Barge per 3 Strike Cruisers. See p. 133.");
+  if(f.mode==="guest"&&f.id==="Bastion")hints.push("Rogue Trader detachment · 1 cruiser, ≥ 1,000 pts, 1 Kroot or Demiurg (p. 185).");
   if(f.mode==="demi")hints.push("Bastions ≤ 50% of the game limit. No support for battleships or grand cruisers.");
   if(f.fleet==="traders"&&f.id==="Cargo")hints.push("One Cargo Vessel satisfies the transport requirement. A lone, unnumbered Cargo Vessel can operate as a transport.");
   if(f.fleet==="craft"&&["Wraithship","Dragonship"].includes(f.id))hints.push("A Ghostship cannot be the flagship, even without a Fleet Commander.");
   if(Fleet.isReserve(f)){
    const row=quotas(r).find(v=>v.code===code);
-   if(row&&!(a==="mechanicus"&&f.mode==="marine"))hints.push(names()[code]+" · "+tr("штатных кораблей в расчёте","native hulls committed")+" "+row.spent+" / "+row.support);
+   if(row&&!(a==="mechanicus"&&f.mode==="marine"))hints.push(names()[code]+" · "+tr("кораблей в расчёте","eligible hulls committed")+" "+row.spent+" / "+row.support);
    if(["craft","corsairs"].includes(a)&&f.mode==="reserve")hints.push("Eldar Hero required.");
   }
   return hints.length?'<span class="purchase-note">'+hints.map(esc).join("<br>")+"</span>":"";
@@ -259,5 +271,5 @@ const Reference=(()=>{
     rows.map(({copies})=>{const e=copies[0];return '<section><strong>'+esc(Roster.groupName(copies))+'</strong><p>'+esc(Roster.composition(e,r))+'</p>'+detail(e,esc)+source(e.form,esc)+'</section>';}).join("")).join("")+
    '<p><a href="https://github.com/EnragedOxygen/bfg-roster#readme" target="_blank" rel="noopener">'+tr("Источники и границы проверок","Sources and validation coverage")+' ↗</a></p></div>';
  }
- return {summary,quota,stats,arms,escorts,exempt,headers,detail,source,render,restrictions};
+ return {baseRule,largeBase,summary,quota,stats,arms,escorts,exempt,headers,detail,source,render,restrictions};
 })();

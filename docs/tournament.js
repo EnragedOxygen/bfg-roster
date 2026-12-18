@@ -56,20 +56,13 @@ const Tournament=(()=>{
     }
     if(q(e,"Orbital mines"))values.mines++;
   }
-  function refits(e){
-    // Optional refits explicitly identified as such in ship/upgrade entries.
-    // Innate ship abilities and mandatory equipment remain in the base profile.
-    // Group ruling: the +15 pt shield is a class option for both Strike
-    // and Repulsive (pp. 157, 203), despite the word "Refit" on p. 157.
-    const options=["Targeting Matrix","Extra turrets","Fleet Matrix Relay","Imperial Navy Refit","Refit · S6 torpedoes","Magos"];
-    if(e.form.race==="DE")options.push("Mimic Engine");
-    return options.filter(name=>q(e,name));
-  }
+  // Group ruling on §2.11: fixed ship-list options are legal. The builder
+  // does not sell random refits from the campaign tables.
   function inspect(r){
     const a=r.army,all=r.entries;
     const v={nova:0,mines:0,bays:0,arcs:[0,0,0],bayLimit:({commerce:12,protection:10,crusade:9})[a]||8,
       lanceLimit:a==="mechanicus"?8:6,capital:all.filter(isCapital).length,escorts:r.squadrons.escortUnits,
-      colossal:all.filter(colossal).length,minCapital:a==="dark"?2:3,support:support(r),notes:[]};
+      colossal:all.filter(colossal).length,minCapital:a==="vanguard"?0:a==="dark"?2:3,support:support(r),notes:[]};
     v.units=v.capital+v.escorts+v.colossal;
     const issue=(rule,text)=>r.messages.push(tr("Турнир","Tournament")+" · §"+rule+" · "+text);
     const max=(rule,label,value,limit)=>{if(value>limit)issue(rule,label+" · "+value+" / "+limit);};
@@ -80,7 +73,6 @@ const Tournament=(()=>{
       armament(e,v);
       const id=e.form.id;
       if(unique.has(id))ids.set(id,1+(ids.get(id)||0));
-      for(const name of refits(e))issue("2.11",e.form.name+" · "+name+tr(" · запрещённый Refit"," · prohibited refit"));
     }
     for(const [id,n] of ids)max("2.4",Fleet.hulls[id].name,n,1);
     if(v.units<5)issue("2.6",tr("Крупные корабли и эскадры эскортов","Capital ships and escort squadrons")+" · "+v.units+" / 5");

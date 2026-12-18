@@ -23,7 +23,9 @@ const Roster = (() => {
   const maximum = (opt, entry, roster) => opt.limit ? opt.limit(entry, roster) : opt.max ?? 1;
   const number = value => Number.isSafeInteger(value) && value >= 0;
   function formFor(slug, section, name) {
-    return ARMIES.get(slug)?.sections.find(s => s.name === section)?.forms.find(f => f.name === name);
+    const army=ARMIES.get(slug);
+    return army?.sections.find(s=>s.name===section)?.forms.find(f=>f.name===name) ||
+      army?.otherForms.get(section)?.get(name);
   }
   function create(army, title = "", budget = 1250) {
     return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
@@ -35,7 +37,7 @@ const Roster = (() => {
     return entry;
   }
   function addEscorts(raw, form, count, choices={}) {
-    if(form.type!=="E" || form.fleet!==raw.army || !number(count) || count<1 || raw.entries.length+count>3000)
+    if(!Fleet.batchShip(form) || form.fleet!==raw.army || !number(count) || count<1 || raw.entries.length+count>3000)
       throw new Error(tr("Проверьте количество эскортов.","Check escort quantity."));
     // Keep individual IDs and choices, so regrouping and removing one ship still work.
     return Array.from({length:count},()=>{
@@ -62,10 +64,8 @@ const Roster = (() => {
       if (raw[key] !== undefined && typeof raw[key] !== "boolean") throw new Error(tr("Некорректный режим игры.","Invalid game mode."));
     }
     const roster = {army: raw.army, budget: raw.budget, campaign:!!raw.campaign, entries: [], messages: [], total: 0};
-    const sections = ARMIES.get(raw.army).sections;
     for (const item of raw.entries) {
-      const section = sections.find(s=>s.name===item.section);
-      const form = section?.forms.find(f=>f.name===item.name);
+      const form = formFor(raw.army,item.section,item.name);
       if (!form) throw new Error(t("В каталоге отсутствует корабль «") + String(item.name) + "».");
       if (typeof item.id !== "string" || ids.has(item.id) || !Array.isArray(item.choices)) throw new Error(t("Некорректная запись корабля."));
       ids.add(item.id);
@@ -80,7 +80,7 @@ const Roster = (() => {
         seen.add(index);
         counts[index] = qty;
       }
-      const entry = {id: item.id, name: form.name, section: item.section, form, counts, messages: []};
+      const entry = {id: item.id, name: form.name, section: form.section, form, counts, messages: []};
       for (const [field, limit] of [["customName",120],["description",1200]]) {
         if (item[field] === undefined) continue;
         if (typeof item[field] !== "string" || item[field].length > limit) throw new Error(t("Некорректная запись корабля."));
