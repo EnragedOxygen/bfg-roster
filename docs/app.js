@@ -211,7 +211,7 @@
   function tournamentPanel(r){
     const v=r.tournament,box=$("tournament");
     if(!v){
-      box.innerHTML='<div class="mode-summary">'+esc(Tournament.title(r,true))+'</div>';
+      box.innerHTML="";
       return;
     }
     const expanded=box.querySelector("details")?.open??true;
@@ -293,13 +293,18 @@
     }
     return result+(clan?squadFrame(clan,inner):"");
   }
-  function renderSheet(decoded = Roster.decode(raw)) {
+  function renderSheet(decoded = Roster.decode(raw), keepFields=false) {
     roster = decoded;
-    document.querySelector(".sheet-top h2").textContent = rosterName(raw);
+    const title=$("roster-name");
+    if(title.lang!==I18n.language||!title.firstElementChild){
+      title.lang=I18n.language;
+      title.innerHTML='<h2></h2>'+pencil("title");
+    }
+    title.firstElementChild.textContent=rosterName(raw);
     $("save-roster").disabled = library.has(raw.id) && !hasEdits;
     const remaining = raw.budget - roster.total;
-    $("score").innerHTML = '<div class="score-card"><div class="score-number">' + num(roster.total) + ' <small>/ ' + point(raw.budget) +
-      '</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
+    $("score").innerHTML = '<div class="score-card"><div class="score-number">' + num(roster.total) + ' <small class="inline-value">/ <span>' + point(raw.budget) +
+      '</span>'+pencil("budget")+'</small></div><div class="meter' + (remaining < 0 ? ' over' : '') + '"><i style="width:' +
       Math.max(0, Math.min(100, roster.total * 100 / raw.budget)) + '%"></i></div><div class="score-caption"><span>' + t("Кораблей · ") +
       roster.activations.reduce((n,e)=>n+1+Fleet.gravEscorts(e).length,0) + '</span><span>' + (remaining >= 0 ? t("Осталось ") : t("Сверх лимита ")) + point(Math.abs(remaining)) + '</span></div></div>';
     if(roster.campaign)$("score").firstElementChild.insertAdjacentHTML("beforeend",'<div class="campaign-summary">'+esc(Campaign.details(roster))+'</div>');
@@ -310,6 +315,7 @@
     } else {
       $("roster-list").innerHTML = fleetRows() + (roster.pool ? '<p class="group-note">'+esc(roster.pool)+'</p>' : "");
     }
+    if(!keepFields)renderControls();
     tournamentPanel(roster);
     $("quota").innerHTML=Reference.quota(roster);
     Reference.render($("reference-body"),roster,esc);
@@ -494,91 +500,151 @@
   }
   function campaignFields(){
     const hereticus=["gothic","armageddon","bastion","obscurus","calixis","crusade","dominion"].includes(raw.army);
-    const ships=roster.entries.map((e,i)=>Campaign.possible(e)||raw.entries[i].player?
-      '<option value="'+i+'"'+(raw.entries[i].player?' selected':'')+'>'+(i+1)+'. '+esc(e.customName||e.name)+'</option>':"").join("");
-    const sizes=Object.entries(Campaign.sizes).map(([v,name])=>'<option value="'+v+'">'+point(Number(v))+' · '+name+'</option>').join("");
-    return '<fieldset id="campaign-fields" hidden disabled><legend>'+tr("Кампания","Campaign")+'</legend>'+
-      '<label class="field">'+tr("Стартовый флот","Starting fleet")+'<select id="campaign-size" required><option value="" disabled>'+tr("Выберите лимит","Choose a limit")+'</option>'+sizes+'</select></label>'+
+    const indices=new Map(raw.entries.map((entry,i)=>[entry.id,i]));
+    const ships=roster.groups.flatMap((copies,row)=>copies.map((e,j)=>{
+      const i=indices.get(e.id),selected=raw.entries[i].player;
+      if(!Campaign.possible(e)&&!selected)return "";
+      const number=(row+1)+(copies.length>1?"."+(j+1):"");
+      return '<option value="'+i+'"'+(selected?' selected':'')+'>'+number+'. '+esc(e.customName||e.name)+'</option>';
+    })).join("");
+    return '<fieldset id="campaign-fields"><legend>'+tr("Кампания","Campaign")+'</legend>'+
       '<label class="field">Renown<input id="renown" type="number" step="1" min="1" max="9007199254740991" required value="'+(raw.renown??1)+'"></label>'+
-      '<label class="field" id="flagship-field">'+tr("Флагман игрока","Player flagship")+'<select id="player-flagship">'+
+      '<label class="field" id="flagship-field"'+(Campaign.canLead(raw.army,raw.budget)?'':' hidden')+'>'+tr("Флагман игрока","Player flagship")+'<select id="player-flagship">'+
       '<option value="auto">'+tr("Авто · командующий или самый дорогой корпус","Auto · commander or most expensive hull")+'</option>'+
       '<option value="none"'+(raw.noPlayer?' selected':'')+'>'+tr("Без флагмана игрока","Player flagship absent")+'</option>'+ships+'</select></label>'+
       (Campaign.chaos(raw.army)?'<label class="field">'+tr("Таблица продвижения","Promotion table")+'<select id="campaign-god"><option value="">Chaos Undivided</option>'+
         Campaign.gods.map(g=>'<option'+(g===raw.god?' selected':'')+'>'+g+'</option>').join("")+'</select></label>':"")+
-      '<div id="campaign-preview" aria-live="polite"></div>'+
       '<p class="subtle">'+tr("Командующий игрока бесплатный. Renown определяет его ранг, Leadership и перебросы. Остальные офицеры доступны через Appeals. ","The player commander is free. Renown sets rank, Leadership and re-rolls. Other officers are available through Appeals. ")+
       (hereticus?tr("Для свиты выберите Hereticus в командовании корабля. ","Choose a Hereticus commander on the ship to select a retinue. "):"")+
       tr("Награды Appeals отмечайте у выбранных улучшений.","Mark Appeals on the upgrades you received.")+' BBGM 369, 373–374, 378–381</p></fieldset>';
   }
-  function applyCampaign(item){
-    if(!$("campaign").checked){delete item.campaign;return;}
-    item.campaign=true;
-    item.renown=$("renown").valueAsNumber;
-    const player=$("player-flagship").value;
-    if(Campaign.canLead(item.army,item.budget)){
-      if(player==="none")item.noPlayer=true;else delete item.noPlayer;
-      item.entries.forEach((v,i)=>{if(String(i)===player)v.player=true;else delete v.player;});
+  function pencil(key){
+    const label=key==="title"?tr("Изменить название ростера","Edit roster name"):tr("Изменить лимит очков","Edit points limit");
+    return '<button type="button" class="pencil" data-act="edit-field" data-field="'+key+'" title="'+label+'" aria-label="'+label+'">'+
+      '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 16 16.5 3.5a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/></svg></button>';
+  }
+  function editField(button){
+    const key=button.dataset.field,title=key==="title",preset=!title&&raw.campaign;
+    const slot=button.parentElement,display=button.previousElementSibling;
+    const input=document.createElement(preset?"select":"input");
+    input.id=title?"roster-title":preset?"campaign-size":"budget";
+    input.setAttribute("aria-label",button.title);
+    if(preset){
+      if(!Campaign.sizes[raw.budget]){
+        const previous=new Option(point(raw.budget),raw.budget);
+        previous.disabled=true;input.add(previous);
+      }
+      for(const [v,name] of Object.entries(Campaign.sizes))input.add(new Option(point(+v)+" · "+name,v));
+    }else if(title){
+      input.maxLength=200;input.placeholder=t("Новый ростер");
+    }else{
+      input.type="number";input.min=1;input.max=Number.MAX_SAFE_INTEGER;input.required=true;
     }
-    if($("campaign-god")?.value)item.god=$("campaign-god").value;else delete item.god;
+    input.value=raw[key];
+    display.hidden=button.hidden=true;
+    const done=document.createElement("button");
+    done.type="button";done.className="pencil";done.textContent="✓";
+    done.setAttribute("aria-label",t("Применить"));
+    slot.append(input,done);
+    const finish=(commit,focus=false)=>{
+      if(!input.isConnected)return;
+      if(commit&&!input.validity.valid){
+        if(focus){input.reportValidity();return;}
+        commit=false;notice(tr("Лимит не изменён. Введите целое число от 1.","Limit unchanged. Enter a positive integer."));
+      }
+      const value=title?input.value.trim():Number(input.value);
+      input.onblur=done.onblur=slot.onkeydown=null;
+      input.remove();done.remove();display.hidden=button.hidden=false;
+      if(commit&&raw[key]!==value){
+        raw[key]=value;
+        hasEdits=true;
+        if(title)display.textContent=rosterName(raw);
+        else {renderCatalogue();renderSheet();}
+      }
+      $("save-roster").disabled=library.has(raw.id)&&!hasEdits;
+      if(focus)document.querySelector('[data-field="'+key+'"]').focus({preventScroll:true});
+    };
+    input.oninput=()=>{$("save-roster").disabled=false;};
+    if(preset)input.onchange=()=>finish(true,true);
+    slot.onkeydown=event=>{
+      if(event.isComposing)return;
+      if(["Enter","Escape"].includes(event.key)){
+        event.preventDefault();finish(event.key==="Enter",true);
+      }
+    };
+    done.onclick=()=>finish(true,true);
+    input.onblur=done.onblur=event=>{if(!slot.contains(event.relatedTarget))finish(true);};
+    input.focus();if(!preset)input.select();
   }
-  function previewCampaign(){
-    const on=$("campaign").checked,box=$("campaign-fields");
-    box.hidden=box.disabled=!on;
-    $("budget").closest("label").hidden=$("budget").disabled=on;
-    if(!on)return;
-    const note=$("campaign-preview"),size=Number($("campaign-size").value);
-    $("flagship-field").hidden=$("player-flagship").disabled=!Campaign.canLead(raw.army,size);
-    if(!size){
-      note.textContent=tr("Сохранён лимит "+point(raw.budget)+". Выберите стартовый флот.","Saved limit is "+point(raw.budget)+". Select a starting fleet.");
-      return;
+  function renderControls(){
+    function picker(id,label,choices,current){
+      $(id+"-label").textContent=label;
+      const select=$(id==="scenario"?id:"fleet-"+id);
+      select.replaceChildren(...Object.entries(choices).map(([v,name])=>new Option(name,v)));
+      select.value=current;
     }
-    if(!$("renown").validity.valid){note.textContent=tr("Введите целое число от 1.","Enter a whole number of 1 or more.");return;}
-    const copy=structuredClone(raw);
-    copy.budget=size;
-    applyCampaign(copy);
-    const r=Roster.decode(copy),player=r.entries.find(e=>e.player);
-    note.textContent=(player?(player.customName||player.name)+" · ":"")+Campaign.details(r);
+    picker("mode",tr("Режим","Mode"),{
+      tournament:tr("Турнир","Tournament"),campaign:tr("Кампания","Campaign"),free:tr("Без ограничений","Unrestricted")
+    },roster.campaign?"campaign":roster.tournament?"tournament":"free");
+    picker("scenario",tr("Сценарные покупки","Scenario purchases"),{"":tr("Без сценария","No scenario"),...Scenarios.names},raw.scenario?.id||"");
+    picker("sort",tr("Порядок кораблей","Ship order"),{
+      "":tr("По добавлению","As added"),desc:tr("Сначала дорогие","Highest price first"),
+      asc:tr("Сначала дешёвые","Lowest price first"),type:tr("По типу","By type")
+    },raw.sort||"");
+    $("fleet-sort").parentElement.hidden=!roster.entries.length;
+    $("campaign-options").innerHTML=raw.campaign?campaignFields():"";
+    $("scenario-fields").innerHTML=Scenarios.controls(roster,raw.scenario?.id,raw.scenario||{},esc);
   }
-  function settings() {
-    open("settings",t("Настройки ростера"), '<form id="settings-form"><label class="field">' + t("Название ростера") + '<input id="roster-title" maxlength="200" placeholder="' + t("Новый ростер") + '" value="' +
-      esc(raw.title) + '"></label><label class="field">' + t("Лимит очков") + '<input type="number" min="1" step="1" id="budget" required value="' +
-      raw.budget + '"></label>' +
-      '<fieldset class="game-modes"><legend>'+tr("Правила флота","Fleet rules")+'</legend>'+
-      '<label><input type="checkbox" id="tournament-rules"'+(raw.tournamentRules?' checked':'')+'>'+tr("Включить турнирные правила","Enable tournament rules")+'</label>'+
-      '<p>'+tr("Добавляет проверки со стр. 415 BBGM при любом лимите очков.",
-        "Adds the checks from BBGM p. 415 at any points limit.")+'</p>'+
-      '<label><input type="checkbox" id="campaign"'+(raw.campaign?' checked':'')+'>'+tr("Флот для кампании","Campaign fleet")+'</label>'+
-      '</fieldset>'+campaignFields()+
-      '<label class="field">'+tr("Сценарные покупки","Scenario purchases")+'<select id="scenario"><option value="">'+tr("Без сценария","No scenario")+'</option>'+
-      Object.entries(Scenarios.names).map(([k,name])=>'<option value="'+k+'"'+(raw.scenario?.id===k?' selected':'')+'>'+esc(name)+'</option>').join("")+'</select></label>'+
-      '<div id="scenario-fields"></div>'+
-      '<button class="primary">' + t("Применить") + '</button></form>');
-    const size=$("campaign-size");
-    const defaultSize=Campaign.canLead(raw.army,1250)?1250:1000;
-    size.value=raw.campaign?(Campaign.sizes[raw.budget]?raw.budget:""):
-      (raw.budget===1250||!Campaign.sizes[raw.budget]?defaultSize:raw.budget);
-    $("campaign-fields").oninput=previewCampaign;
-    previewCampaign();
-    const draw=()=>{
-      const id=$("scenario").value;
-      const budget=($("campaign").checked?Number(size.value):$("budget").valueAsNumber)||raw.budget;
-      const values=raw.scenario?.id===id?{...raw.scenario}:{};
-      if($("scenario-fields").dataset.id===id)for(const el of document.querySelectorAll("[data-scenario]"))values[el.dataset.scenario]=el.valueAsNumber;
-      $("scenario-fields").dataset.id=id;
-      $("scenario-fields").innerHTML=Scenarios.controls({...roster,budget},id,values,esc);
-    };
-    $("scenario").onchange=draw;
-    $("budget").oninput=draw;
-    size.onchange=draw;
-    $("campaign").onchange=()=>{
-      previewCampaign();draw();
-    };
-    $("budget").onchange=()=>{
-      const n=$("budget").valueAsNumber;
-      size.value=Campaign.sizes[n]?n:defaultSize;
-    };
-    draw();
-  }
+  $("fleet-mode").onchange=event=>{
+    const mode=event.target.value;
+    delete raw.noTournament;delete raw.tournamentRules;delete raw.campaign;
+    if(mode==="campaign"){
+      raw.campaign=true;
+      raw.renown??=1;
+    }else if(mode==="tournament")raw.tournamentRules=true;
+    hasEdits=true;renderAll();
+    if(raw.campaign&&!Campaign.sizes[raw.budget])editField(document.querySelector('[data-field="budget"]'));
+  };
+  $("fleet-sort").onchange=event=>{
+    if(event.target.value)raw.sort=event.target.value;else delete raw.sort;
+    draftChanged();
+  };
+  $("scenario").onchange=event=>{
+    const id=event.target.value;
+    if(raw.scenario?.id==="ex"&&id!=="ex")for(const entry of raw.entries)setChoice(entry,"Exterminator",0);
+    if(id)raw.scenario={id};else delete raw.scenario;
+    draftChanged();
+  };
+  $("campaign-options").onchange=event=>{
+    const {id,value}=event.target;
+    if(id==="campaign-god"){
+      if(value)raw.god=value;else delete raw.god;
+    }else if(id==="player-flagship"){
+      if(value==="none")raw.noPlayer=true;else delete raw.noPlayer;
+      raw.entries.forEach((v,i)=>{if(String(i)===value)v.player=true;else delete v.player;});
+    }else return;
+    draftChanged();
+  };
+  // Keep the active numeric control mounted while points and checks refresh.
+  const fields=document.querySelector(".fleet-options");
+  fields.addEventListener("input",({target})=>{
+    if(target.id!=="renown"&&target.dataset.scenario===undefined)return;
+    const n=target.type==="checkbox"?Number(target.checked):target.value===""&&!target.validity.badInput?0:target.valueAsNumber;
+    if(!Number.isSafeInteger(n)||n<0)return;
+    if(target.id==="renown"){
+      if(n<1)return;
+      raw.renown=n;
+    }else{
+      if(n>99999)return;
+      if(n)raw.scenario[target.dataset.scenario]=n;
+      else delete raw.scenario[target.dataset.scenario];
+    }
+    hasEdits=true;renderSheet(Roster.decode(raw),true);
+  });
+  fields.addEventListener("focusout",({target})=>{
+    if(target.id==="renown")target.value=raw.renown??1;
+    else if(target.dataset.scenario!==undefined&&target.type!=="checkbox")target.value=raw.scenario?.[target.dataset.scenario]||0;
+  });
   function editor(id, keep = false) {
     const e = roster.entries.find(entry => entry.id === id);
     if (!e) { close(); return; }
@@ -698,6 +764,12 @@
         opt.price ? (qty ? signed(curCost) + t(" за ") + qty : signed(Roster.optionCost(opt, step, e, roster)) + t(" за ") + step) :
         opt.cost ? signed(opt.cost) + (max > 1 ? t(" / шт.") : "") : t("Без доплаты");
       const facts = [label, catalogueText(opt.group || ""), catalogueText(opt.note || "")].filter(Boolean).map(esc).join(" · ");
+      // Keep counters for repeatable options and for repairing invalid quantities.
+      if(max<=1&&qty<=1&&step===1&&!opt.mountChoice){
+        return '<label class="edit-row option-toggle"><span><span class="form-name">'+name+'</span><span class="subtle">'+facts+
+          '</span></span><input type="checkbox" data-act="upgrade" data-opt="'+i+'" aria-label="'+name+'"'+
+          (qty?' checked':'')+((qty&&min||!qty&&!max)?' disabled':'')+'></label>'+awardToggle(i);
+      }
       return '<div class="edit-row"><div><div class="form-name">' + name + '</div><div class="subtle">' + facts +
         '</div></div><div class="qty"><button data-act="minus" data-opt="' + i + '" aria-label="' + t("Убрать ") + name + '"' +
         (qty <= min ? ' disabled' : '') + '>−</button><input class="amount-input" type="number" step="' + step + '" min="' + min +
@@ -727,7 +799,7 @@
     open("editor", e.name, body);
     if (keep) {
       dialog.scrollTop = oldScroll;
-      if (focused?.opt !== undefined && ["minus","plus","amount","mount","large-base","amount-select"].includes(focused.act)) {
+      if (focused?.opt !== undefined && ["minus","plus","amount","mount","large-base","upgrade","amount-select"].includes(focused.act)) {
         dialog.querySelector('[data-act="' + focused.act + '"][data-opt="' + Number(focused.opt) + '"]')?.focus({preventScroll:true});
       }
     }
@@ -860,7 +932,7 @@
     }
     if (act === "name-squad") squadEditor(id);
     if (act === "edit") editor(id);
-    if (act === "settings") settings();
+    if(act==="edit-field")editField(button);
     if (act === "plus" || act === "minus") {
       const e = roster.entries.find(item => item.id === editing), index = Number(opt);
       const step = Roster.options(e.form)[index].step || 1;
@@ -998,7 +1070,7 @@
         draftChanged();editor(editing,true);
       }
     }
-    if(e.target.dataset.act==="large-base"&&editing)setQty(Number(e.target.dataset.opt),Number(e.target.checked));
+    if(["large-base","upgrade"].includes(e.target.dataset.act)&&editing)setQty(Number(e.target.dataset.opt),Number(e.target.checked));
     if (e.target.dataset.act === "mount") {
       if (e.target.value !== "") setQty(Number(e.target.value), 1);
       else if (e.target.dataset.selected !== "") setQty(Number(e.target.dataset.selected), 0);
@@ -1016,27 +1088,6 @@
         open("error",t("Импорт не удался"), '<p>' + esc(error.message) + '</p>' + linkBtn("library",t("К ростерам")));
       }
     }
-  });
-  document.addEventListener("submit", e => {
-    if (e.target.id !== "settings-form") return;
-    e.preventDefault();
-    const budget = $("campaign").checked?Number($("campaign-size").value):$("budget").valueAsNumber, title = $("roster-title").value.trim();
-    if (!Number.isSafeInteger(budget) || budget <= 0) return;
-    raw.title = title; raw.budget = budget;
-    delete raw.noTournament;
-    if($("tournament-rules").checked)raw.tournamentRules=true;else delete raw.tournamentRules;
-    applyCampaign(raw);
-    const scenario=$("scenario").value;
-    if(scenario){
-      raw.scenario={id:scenario};
-      for(const field of document.querySelectorAll("[data-scenario]"))if(field.valueAsNumber)raw.scenario[field.dataset.scenario]=field.valueAsNumber;
-    }else delete raw.scenario;
-    if(scenario!=="ex")for(const entry of raw.entries){
-      const choice=entry.choices.find(c=>c[0]==="Exterminator");
-      if(choice)choice[1]=0;
-    }
-    if (raw.revision !== ARMY_INDEX[raw.army].date) raw.revision = ARMY_INDEX[raw.army].date;
-    hasEdits = true; renderAll(); close();
   });
   dialog.addEventListener("click", e => { if (e.target === dialog) {
     const r = dialog.getBoundingClientRect();

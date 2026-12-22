@@ -3,9 +3,11 @@
 const Tournament=(()=>{
   const {q,isCapital,colossal}=Fleet;
   const unique=new Set(["Ark","Seditio","Killer","Terminus","Fortress","Flame","Gorbag","Slamblasta","Dethdeala","Kroolboy","Hulk"]);
-  const title=(r,compact=false)=>[r.tournament?tr("Турнирные правила","Tournament rules"):tr("Без турнирных правил","Tournament rules off"),
-    r.campaign&&!compact?tr("Флот для кампании","Campaign fleet")+(Campaign.sizes[r.budget]?" · "+Campaign.sizes[r.budget]:"")+" · Renown "+r.renown+
-      (r.noPlayer?" · "+tr("Без флагмана игрока","Player flagship absent"):""):""].filter(Boolean).join(" · ");
+  const title=(r,compact=false)=>{
+    if(!r.campaign)return r.tournament?tr("Турнирные правила","Tournament rules"):tr("Без ограничений","Unrestricted");
+    return tr("Кампания","Campaign")+(compact?"":(Campaign.sizes[r.budget]?" · "+Campaign.sizes[r.budget]:"")+" · Renown "+r.renown+
+      (r.noPlayer?" · "+tr("Без флагмана игрока","Player flagship absent"):""));
+  };
 
   // BBGM group ruling: earning a reserve or ally slot never spends Support.
   // Reserve hulls participate in their host fleet's normal Support rules.

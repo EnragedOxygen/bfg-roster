@@ -17,7 +17,7 @@ const Campaign=(()=>{
     const type=sizes[r.budget];
     const issue=msg=>r.messages.push((type||tr("Кампания","Campaign"))+" · BBGM 369 · "+msg);
     if(!type){
-      issue(tr("Выберите лимит в настройках — 300, 750, 1 000 или 1 250 очков.","Select a limit in settings — 300, 750, 1,000 or 1,250 pts."));
+      issue(tr("Выберите лимит рядом с суммой очков — 300, 750, 1 000 или 1 250 очков.","Select a limit beside the points total — 300, 750, 1,000 or 1,250 pts."));
       return;
     }
     for(const e of r.entries)if(e.officerAward&&!e.inquisitorAward&&!canRequestCommander(r,e))
@@ -187,7 +187,7 @@ const Campaign=(()=>{
       best(unoccupied.filter(Fleet.commander))||best(unoccupied.filter(e=>e.form.type!=="E"))||best(unoccupied);
     if(flag&&!candidates.includes(flag)){
       r.invalidPlayer=true;
-      r.messages.push(tr("Проверьте назначение флагмана игрока в настройках.","Check the player flagship in settings."));
+      r.messages.push(tr("Проверьте назначение флагмана игрока в разделе кампании.","Check the player flagship in the campaign section."));
     }
     if(!r.noPlayer&&!r.invalidPlayer)r.promotion=rank(pathFor(r.army,flag,raw.god),n);
     if(flag&&!r.invalidPlayer){

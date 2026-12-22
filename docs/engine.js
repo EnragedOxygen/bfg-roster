@@ -28,7 +28,7 @@ const Roster = (() => {
       army?.otherForms.get(section)?.get(name);
   }
   function create(army, title = "", budget = 1250) {
-    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, entries: []};
+    return {version: 1, id: uuid(), army, revision: ARMY_INDEX[army].date, title, budget, tournamentRules:true, entries: []};
   }
   function add(raw, section, form) {
     const choices = options(form).map((opt, i) => [opt.name, startingQuantity(opt), i]);
@@ -57,6 +57,7 @@ const Roster = (() => {
   }
   function decode(raw) {
     if (!raw || raw.version !== 1 || !ARMIES.has(raw.army)) throw new Error(t("Неизвестный формат или список флота."));
+    if(raw.sort!==undefined&&!["type","asc","desc"].includes(raw.sort))throw new Error(tr("Неизвестный порядок кораблей.","Invalid ship order."));
     if (typeof raw.title !== "string" || raw.title.length > 200 || !number(raw.budget) || raw.budget < 1 ||
         !Array.isArray(raw.entries) || raw.entries.length > 3000) throw new Error(t("Проверьте название, лимит очков и состав ростера."));
     const ids = new Set();
@@ -138,8 +139,8 @@ const Roster = (() => {
       roster.messages.push(...army.validate({...roster, entries}, army).map(catalogueText));
     }
     if(roster.campaign)Campaign.checkFleet(roster);
-    if(raw.tournamentRules)roster.tournament=Tournament.inspect(roster);
-    const scenarioNotes=Scenarios.apply(roster,raw.scenario);
+    if(raw.tournamentRules&&!roster.campaign)roster.tournament=Tournament.inspect(roster);
+    const scenarioNotes=Scenarios.apply(roster,raw.scenario,raw.sort);
     if (roster.total > roster.budget) roster.messages.push(t("Ростер превышает лимит на ") + (roster.total - roster.budget) + t(" очк."));
     if (raw.revision !== ARMY_INDEX[raw.army].date) roster.messages.push(t("Редакция сохранённого списка отличается. Проверьте стоимость и состав по текущей таблице."));
     const groups = new Map();
@@ -160,7 +161,11 @@ const Roster = (() => {
     const entry = copies[0];
     return (custom && entry.customName ? entry.customName + " (" + entry.name + ")" : entry.name) + (copies.length > 1 ? " ×" + copies.length : "");
   }
-  const portable = raw => structuredClone(raw);
+  function portable(raw) {
+    const saved=structuredClone(raw);
+    if(saved.campaign)delete saved.tournamentRules;
+    return saved;
+  }
   function composition(entry, roster, framed=false) {
     const describe = entry.form.composition || ARMIES.get(roster.army).composition;
     return describe ? catalogueText(describe(entry, roster, framed)) : t("Не удалось загрузить состав корабля.");

@@ -22,7 +22,7 @@
   <meta name="twitter:image" content="https://enragedoxygen.github.io/bfg-roster/assets/squirrel-logo.png">
   <meta name="twitter:image:alt" content="Wargames Siberia squirrel mascot with dice and miniatures">
   <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
-  <link rel="stylesheet" href="style.css?v=bbgm16">
+  <link rel="stylesheet" href="style.css?v=bbgm17">
 </head>
 <body>
   <header class="topbar"><div class="top-inner">
@@ -57,13 +57,22 @@
       </section>
       <div class="roster-column">
       <section data-i18n class="sheet panel" aria-label="Текущий ростер">
-        <div class="sheet-top"><div class="section-heading"><span class="section-symbol sheet-symbol" aria-hidden="true">≡</span><h2></h2></div>
+        <div class="sheet-top"><div class="section-heading"><span class="section-symbol sheet-symbol" aria-hidden="true">≡</span><div id="roster-name" class="inline-value"></div></div>
           <div class="sheet-controls"><button data-i18n type="button" class="text-btn" data-act="toggle-roster" aria-expanded="true" aria-controls="roster-content">Свернуть</button>
-            <button data-i18n class="text-btn" data-act="settings" title="Изменить название и лимит">Настроить</button>
             <button data-i18n type="button" class="primary" data-act="save" id="save-roster">Сохранить</button></div></div>
         <div id="score"></div>
         <div id="roster-content">
-          <div id="tournament"></div><div id="quota"></div><div id="checks"></div><div id="roster-list"></div>
+          <div class="fleet-options">
+            <div class="rule-pickers">
+              <label class="field"><span id="mode-label"></span><select id="fleet-mode"></select></label>
+              <label class="field"><span id="scenario-label"></span><select id="scenario"></select></label>
+            </div>
+            <div id="campaign-options"></div>
+            <div id="scenario-fields"></div>
+          </div>
+          <div id="tournament"></div><div id="quota"></div><div id="checks"></div>
+          <label class="fleet-sort" hidden><span id="sort-label"></span><select id="fleet-sort"></select></label>
+          <div id="roster-list"></div>
           <div class="sheet-actions"><button data-i18n class="secondary" data-act="export">Экспорт</button><button data-i18n class="secondary" data-act="print">Печать</button></div>
         </div>
       </section>
@@ -84,16 +93,16 @@
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div id="printout"></div>
   <noscript><span lang="ru">Для расчёта стоимости включите JavaScript в браузере.</span> <span lang="en">Enable JavaScript to calculate roster points.</span></noscript>
-  <script src="i18n.js?v=bbgm16"></script>
-  <script src="engine.js?v=bbgm16"></script>
-  <script src="ships.js?v=bbgm16"></script>
-  <script src="fleets.js?v=bbgm16"></script>
-  <script src="campaign.js?v=bbgm16"></script>
-  <script src="squadrons.js?v=bbgm16"></script>
-  <script src="scenarios.js?v=bbgm16"></script>
-  <script src="reference.js?v=bbgm16"></script>
-  <script src="tournament.js?v=bbgm16"></script>
-  <script src="roster-share.js?v=bbgm16"></script>
-  <script src="roster-report.js?v=bbgm16"></script>
-  <script src="app.js?v=bbgm16"></script>
+  <script src="i18n.js?v=bbgm17"></script>
+  <script src="engine.js?v=bbgm17"></script>
+  <script src="ships.js?v=bbgm17"></script>
+  <script src="fleets.js?v=bbgm17"></script>
+  <script src="campaign.js?v=bbgm17"></script>
+  <script src="squadrons.js?v=bbgm17"></script>
+  <script src="scenarios.js?v=bbgm17"></script>
+  <script src="reference.js?v=bbgm17"></script>
+  <script src="tournament.js?v=bbgm17"></script>
+  <script src="roster-share.js?v=bbgm17"></script>
+  <script src="roster-report.js?v=bbgm17"></script>
+  <script src="app.js?v=bbgm17"></script>
 </body></html>

@@ -295,22 +295,37 @@ dialog::backdrop{background:#1420249c}
 @media(max-width:720px){.fleet-filter{margin:0 12px 12px;gap:4px}.fleet-filter button{font-size:.77rem;padding:6px 8px}}
 
 /* Fleet modes and the tournament summary */
-.game-modes{margin:0 0 16px;padding:12px 14px;border:1px solid var(--line);border-radius:5px}
-.game-modes legend,.game-modes label{font-weight:700;font-size:.92rem}
-.game-modes label{display:flex;align-items:center;gap:8px;cursor:pointer}
-.game-modes input{width:17px;height:17px;accent-color:#28594b;margin:0}
-.game-modes p{margin:4px 0 14px 25px;font-size:.82rem;line-height:1.45;color:#52686a}
-.game-modes p:last-child{margin-bottom:0}
+.inline-value{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+#roster-name:has(input){flex:1}
+.pencil{display:inline-grid;place-items:center;flex:none;width:29px;height:29px;border:1px solid transparent;border-radius:4px;color:var(--action);font:700 1rem system-ui;background:transparent;padding:0}
+.pencil:is(:hover,:focus-visible),.inline-value:has(input,select) .pencil{background:white;border-color:#bbcec5}
+.score-number{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;white-space:normal;overflow-wrap:anywhere}
+.inline-value :is(input,select),.fleet-sort select,.rule-pickers select{border:1px solid #c5cfcb;background:white;border-radius:4px;min-width:0;padding:7px 8px;font:inherit;color:var(--ink);text-overflow:ellipsis}
+#roster-title{width:100%;font-size:1.04rem;font-weight:650}
+#budget{width:8em}#campaign-size{max-width:min(18em,100%);font:500 .84rem "Segoe UI",Arial,sans-serif}
+.fleet-options{margin:0 22px}
+.rule-pickers{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:10px}
+.rule-pickers .field,.fleet-sort{font-size:.83rem;color:#425853;min-width:0}
+.rule-pickers select{height:36px;font-weight:500;cursor:pointer}
+.fleet-sort{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 22px 10px;font-weight:600}
+.fleet-sort select{max-width:60%;font-weight:500;cursor:pointer}
+#scenario-fields:empty{margin:0}
+#scenario-fields:not(:empty){border:1px solid var(--line);border-radius:5px;padding:0 12px 8px}
+.option-toggle{cursor:pointer}
+.scenario-choice input[type=checkbox],.option-toggle input{width:19px;height:19px;flex:none;accent-color:var(--action);margin:0 5px 0 0}
+.option-toggle .subtle{display:block}
+.option-toggle:hover{background:#f5f8f5}
+@media(max-width:900px){.fleet-options,.fleet-sort{margin-inline:14px}}
+@media(max-width:400px){.rule-pickers{grid-template-columns:1fr;gap:0}.pencil{width:32px;height:32px}}
 #campaign-fields{min-width:0;margin:0 0 16px;padding:12px 14px;border:1px solid #c8d7ce;border-radius:5px;background:#f4f8f4}
 #campaign-fields legend{font-weight:700;font-size:.92rem}
 #campaign-fields p{margin:8px 0 0;line-height:1.45}
 #campaign-fields select{min-width:0;text-overflow:ellipsis}
-#campaign-preview,.campaign-summary{font-size:.87rem;font-weight:600;line-height:1.5;color:#265344}
+.campaign-summary{font-size:.87rem;font-weight:600;line-height:1.5;color:#265344}
 .campaign-summary{margin-top:9px;padding-top:8px;border-top:1px solid #cad9ce;overflow-wrap:anywhere}
 .campaign-award{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:.85rem;color:#275748;background:#f2f7f3;cursor:pointer;padding:7px 10px}
 .campaign-award input{accent-color:#28594b;width:16px;height:16px;margin:0}
 .campaign-award span{margin-left:auto;font-size:.8rem;color:#52686a}
-.mode-summary{padding:0 20px 10px;color:#52686a;font-size:.82rem;font-weight:650}
 .tourney summary{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .tourney summary:before{content:"▸"}.tourney[open] summary:before{content:"▾"}
 .tourney summary span{margin-left:auto;white-space:nowrap}

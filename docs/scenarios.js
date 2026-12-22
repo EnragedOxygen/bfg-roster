@@ -93,7 +93,7 @@ const Scenarios=(()=>{
     return {fields,notes,errors,def,ty,rolls};
   }
 
-  function apply(r,scenario){
+  function apply(r,scenario,sort){
     if(scenario===undefined)return [];
     const invalid=()=>{throw new Error("Invalid scenario data");};
     if(!scenario||typeof scenario.id!=="string"||!Object.hasOwn(names,scenario.id))invalid();
@@ -106,13 +106,20 @@ const Scenarios=(()=>{
       if(!Number.isSafeInteger(n)||n<0||n>99999)invalid();
       // Keep old Tau saves readable. Excluded assets never consume the defence allowance.
       if(fields.way&&(Object.hasOwn(mines,key)||Object.hasOwn(ground,key))){
-        if(n)errors.push("Tau · "+normal[key][0]+" × "+n+" excluded. Reapply scenario settings to remove it (p. 302).");
+        if(n)errors.push("Tau · "+normal[key][0]+" × "+n+" excluded. Reselect the scenario to remove it (p. 302).");
         continue;
       }
-      if(!Object.hasOwn(fields,key))invalid();
+      // Drop pods replace assault transport rolls. Keep the rolls dormant
+   // so that removing the ship restores the previous scenario selection.
+   if(id==="assault"&&!fields.small&&["small","heavy","special"].includes(key))continue;
+   if(!Object.hasOwn(fields,key))invalid();
       const [name,price,max]=fields[key];
       if(n>max)errors.push(name+" · "+n+" / "+max);
-      if(n&&key!=="dice")choices.push(n+" × "+name);
+      if(n&&key!=="dice"){
+    const type=Object.hasOwn(ground,key)||key==="gauss"?1:
+     Object.hasOwn(orbital,key)||["fortress","station","dock","platform","orbLaser","launcher","laserPlatform","torpPlatform","spire"].includes(key)?2:0;
+    choices.push({text:n+" × "+name,type,price:n*price});
+   }
       cost+=n*price;
     }
     const qty=key=>scenario[key]||0;
@@ -140,13 +147,17 @@ const Scenarios=(()=>{
       if(id==="defence")r.total+=extra;
     }
     r.messages.push(...errors);
-    return [names[id],...choices,...notes];
+    if(sort==="type")choices.sort((a,b)=>a.type-b.type);
+  if(sort==="asc"||sort==="desc")choices.sort((a,b)=>sort==="asc"?a.price-b.price:b.price-a.price);
+  return [names[id],...choices.map(c=>c.text),...notes];
   }
   function controls(r,id,values,esc){
     if(!id)return "";
     const {fields,notes}=model(r,id);
     return notes.map(v=>'<p class="subtle">'+esc(v)+'</p>').join("")+Object.entries(fields).map(([key,[label,cost,max]])=>
-      '<label class="scenario-choice"><span>'+esc(label)+(cost?' · '+cost+' pts':'')+'</span><input type="number" step="1" min="0" max="'+(max??99999)+'" data-scenario="'+key+'" value="'+(values[key]||0)+'"></label>').join("");
+      '<label class="scenario-choice"><span>'+esc(label)+(cost?' · '+cost+' pts':'')+'</span>'+(max===1&&(values[key]||0)<=1?
+      '<input type="checkbox" data-scenario="'+key+'"'+(values[key]?' checked':'')+'>':
+      '<input type="number" step="1" min="0" max="'+(max??99999)+'" data-scenario="'+key+'" value="'+(values[key]||0)+'">')+'</label>').join("");
   }
   return {names,apply,controls};
 })();

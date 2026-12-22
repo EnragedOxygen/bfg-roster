@@ -450,12 +450,13 @@ const RosterShare = (() => {
     return name;
   }
   function encode(raw,roster) {
-    // Bit 1 used to disable tournament rules. Only a new explicit opt-in enables them.
-    const mask=(raw.tournamentRules?4:0)|(raw.campaign?2:0);
+    // Old combined rosters retain their campaign data and use campaign rules.
+    const mask=raw.campaign?2:raw.tournamentRules?4:0;
     const header=[nameCode(raw.army),raw.budget.toString(36),encodeText(raw.revision ?? ""),encodeText(raw.title),mask];
     if(raw.scenario)header.push(encodeText(JSON.stringify(raw.scenario)));
     if(raw.renown||raw.god||raw.noPlayer)header[6]=[raw.renown?.toString(36)||"",raw.god||"",raw.noPlayer?"1":""].join("!");
     if(raw.squadronNames)header[7]=Object.entries(raw.squadronNames).map(([key,name])=>key+"!"+encodeText(name)).join(",");
+    if(raw.sort)header[8]=raw.sort;
     const rows=[header.join(".")], seen=new Map();
     for (const [index,e] of roster.entries.entries()) {
       const options=Roster.options(e.form);
@@ -487,12 +488,16 @@ const RosterShare = (() => {
     if (!hash.startsWith(prefix)) throw invalid();
     const [header,...rows]=hash.slice(prefix.length).split("~",3002);
     const fields=header.split(".");
-    if (rows.length>3000 || ![5,6,7,8].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
+    if (rows.length>3000 || ![5,6,7,8,9].includes(fields.length) || !["0","1","2","3","4","6"].includes(fields[4])) throw invalid();
     const [army,budget,revision,title,mask]=fields;
     const item={version:1,army:readName(army),budget:number(budget),...(revision?{revision:decodeText(revision)}:{}),title:decodeText(title),
       entries:[]};
-    if(mask&4)item.tournamentRules=true;
     if(mask&2)item.campaign=true;
+    else if(mask&4)item.tournamentRules=true;
+    if(fields.length===9){
+      if(!["asc","desc","type"].includes(fields[8]))throw invalid();
+      item.sort=fields[8];
+    }
     if(fields[5])item.scenario=JSON.parse(decodeText(fields[5]));
     if(fields[6]){
       const parts=fields[6].split("!");

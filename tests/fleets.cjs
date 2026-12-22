@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 const test=require("node:test");
 const find=(a,id,m)=>Fleet.fleets[a].find(f=>f.id===id&&(!m||m===f.mode));
 function build(a,items,budget=750,mode={}){
- const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),mode);
+ const raw=Object.assign(Roster.create(a,"Battlefleet · тест",budget),{tournamentRules:false},mode);
  for(const spec of items){
   const [id,mode,opts={}]=typeof spec==="string"?[spec]:spec;
   const f=find(a,id,mode);assert.ok(f,[a,id,mode].join("/"));
@@ -937,16 +937,16 @@ test("Group ruling 15 · Planetary Assault uses complete blocks of 1,500 points"
 });
 
 const tour=(a,items,budget=1250,flags={})=>build(a,items,budget,{...flags,tournamentRules:true});
-test("New rosters start with no optional rules for every fleet",()=>{
+test("New rosters start in tournament mode for every fleet",()=>{
  for(const a of Object.keys(Fleet.fleets)){
   const raw=Roster.create(a),r=Roster.decode(raw);
-  assert.equal(!!raw.tournamentRules,false,a);
-  assert.equal(r.tournament,undefined,a);
+  assert.equal(raw.tournamentRules,true,a);
+  assert.ok(r.tournament,a);
   assert.equal(r.campaign,false,a);
   assert.equal(r.scenario,undefined,a);
   assert.equal(r.budget,1250);
   assert.ok(Roster.decode({...raw,tournamentRules:true}).tournament);
-  assert.equal(Roster.decode(Roster.create(a)).tournament,undefined);
+  assert.equal(Roster.decode({...raw,tournamentRules:false}).tournament,undefined);
  }
 });
 test("Saved rosters, older links and JSON retain their tournament settings",()=>{
@@ -962,10 +962,10 @@ test("Saved rosters, older links and JSON retain their tournament settings",()=>
     assert.equal(ordinary.campaign,!!(mask&2));
     assert.equal(ordinary.tournament,undefined);
     assert.doesNotMatch(warnings(ordinary),/§2.10/);
-    assert.match(warnings(Roster.decode({...old,tournamentRules:true})),/§2.10/);
+    assert.equal(/§2.10/.test(warnings(Roster.decode({...old,tournamentRules:true}))),!old.campaign);
   }
 });
-test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links and reports",()=>{
+test("BBGM 415 · exclusive game modes, legacy defaults, JSON, compact links and reports",()=>{
   for(const flags of [{tournamentRules:false},{tournamentRules:true},{tournamentRules:false,campaign:true},{tournamentRules:true,campaign:true}]){
     const raw=Object.assign(Roster.create("gothic","Modes",1500),flags);
     const f=find("gothic","Dominator");
@@ -979,9 +979,9 @@ test("BBGM 415 · independent game modes, legacy defaults, JSON, compact links a
       assert.deepEqual(saved.scenario,r.scenario);
       assert.equal(warnings(saved),warnings(r));
       assert.equal(/Commander required/.test(warnings(saved)),!flags.campaign);
-      assert.equal(/§2.7/.test(warnings(saved)),!!flags.tournamentRules);
-      assert.equal(/Non-standard format/.test(saved.reminders.join(" ")),!!flags.tournamentRules);
-      assert.equal(!!saved.tournament,!!flags.tournamentRules);
+      assert.equal(/§2.7/.test(warnings(saved)),!!flags.tournamentRules&&!flags.campaign);
+      assert.equal(/Non-standard format/.test(saved.reminders.join(" ")),!!flags.tournamentRules&&!flags.campaign);
+      assert.equal(!!saved.tournament,!!flags.tournamentRules&&!flags.campaign);
       const prefs=RosterReport.defaults,html=RosterReport.html(RosterReport.build(copy,saved,prefs),prefs);
       assert.ok(html.includes(Tournament.title(saved)));
       assert.ok(Roster.format(copy,saved).includes(Tournament.title(saved)));
@@ -1223,15 +1223,16 @@ test("BBGM 397 · an Appeal covers the selected Impaler upgrade only",()=>{
  assert.match(Roster.composition(r.entries[0],r),/Impaler \(Appeals\)/);
 });
 
-test("Squadron frames · mixed escorts, matching capital numbers and first appearance",()=>{
+test("Squadron frames · mixed escorts, matching capital numbers and flagship priority",()=>{
  const items=[...numbered(1,"Cobra",4),...numbered(1,"Lunar",4),...numbered(1,"Firestorm",4),
   ...numbered(1,"Gothic",4),...numbered(1,"Cobra",4),"Dictator"];
  const r=build("gothic",items,1250,{squadronNames:{e4:"Escort wing",c4:"The line"}});
- assert.deepEqual(r.blocks.map(b=>b.frame?.key),["e4","c4",undefined]);
- assert.deepEqual(r.blocks[0].rows.map(x=>x.copies.length),[2,1]);
- assert.equal(r.blocks[0].frame.name,"Escort wing");assert.equal(r.blocks[1].frame.name,"The line");
- assert.equal(r.blocks[0].frame.size,3);assert.equal(r.blocks[0].frame.total,100);
- assert.equal(r.blocks[1].frame.total,360);assert.equal(r.squadrons.escortUnits,1);
+ assert.deepEqual(r.blocks.map(b=>b.frame?.key),[undefined,"e4","c4"]);
+ assert.ok(r.blocks[0].rows[0].copies[0].flagship);
+ assert.deepEqual(r.blocks[1].rows.map(x=>x.copies.length),[2,1]);
+ assert.equal(r.blocks[1].frame.name,"Escort wing");assert.equal(r.blocks[2].frame.name,"The line");
+ assert.equal(r.blocks[1].frame.size,3);assert.equal(r.blocks[1].frame.total,100);
+ assert.equal(r.blocks[2].frame.total,360);assert.equal(r.squadrons.escortUnits,1);
  assert.deepEqual(r.blocks.flatMap(b=>b.rows.map(row=>r.groups[row.i])),r.groups);
  assert.equal(r.groups.flat().length,r.entries.length);
 });
@@ -1261,7 +1262,7 @@ test("Squadron frames · one combined host, two hooks and regular escorts, no do
    ship("Sword",{Squadron:4},"het"),ship("Cobra",{Squadron:4},"het")]);
  assert.equal(het.blocks.length,1);assert.equal(het.blocks[0].frame.size,3);
  const det=build("gothic",["Lunar",ship("Exploration",{"Combined Squadron":2}),...numbered(2,"Recommissioned",2)]);
- assert.equal(det.blocks[1].frame.combined,true);assert.equal(det.blocks[1].frame.size,3);
+ assert.equal(det.blocks[0].frame.combined,true);assert.equal(det.blocks[0].frame.size,3);
 });
 test("Squadron frames · hooks-only names follow the Blackship when attaching regular escorts",()=>{
  const raw=campaignFleet("xenos","Blackship",{"Inquisitor (Ld 9)":1,Radical:1,"Radical · Xenotech":1,
@@ -1643,4 +1644,71 @@ test("BBGM 287 · each chosen Skwadron uses its own Warlord and re-rolls",()=>{
  assert.equal(warnings(move(8,1)),"");
  assert.match(warnings(build("clanz",[...group(3,1),...group(8)],1000)),/Skwadron 3 · 1 Tiddla \+ 2 choices/);
  assert.match(warnings(move(7)),/Skwadron 7 · 1 Warlord/);
+});
+
+test("Ordering · keep the flagship, its whole squadron and internal numbering first",()=>{
+ const raw=Roster.create("gothic","Display",2000);
+ for(const id of ["Cobra","Gothic","Firestorm","Lunar","Emperor","Mars"]){
+  const form=find(raw.army,id),item=Roster.add(raw,form.section,form);
+  if(["Cobra","Firestorm","Lunar","Gothic"].includes(id))item.choices.find(c=>c[0]==="Squadron")[1]=4;
+  if(id==="Lunar")item.choices.find(c=>c[0]==="Fleet Admiral (Ld 8)")[1]=1;
+ }
+ const expected={
+  asc:["Lunar","Gothic","Cobra","Firestorm","Mars","Emperor"],
+  desc:["Lunar","Gothic","Emperor","Mars","Firestorm","Cobra"],
+  type:["Lunar","Gothic","Emperor","Mars","Cobra","Firestorm"]
+ };
+ const before=JSON.stringify(raw.entries),initial=Roster.decode(raw);
+ for(const [sort,ids] of Object.entries(expected)){
+  raw.sort=sort;
+  const r=Roster.decode(raw);
+  assert.equal(r.total,initial.total);
+  assert.equal(JSON.stringify(raw.entries),before);
+  assert.equal(r.blocks[0].frame.key,"c4");
+  assert.ok(r.groups[0][0].flagship);
+  assert.deepEqual(r.groups.map(g=>g[0].form.id),ids);
+  assert.deepEqual(r.blocks.flatMap(b=>b.rows.map(row=>row.i)),[0,1,2,3,4,5]);
+  const saved=RosterShare.decode(RosterShare.encode(raw,r));
+  saved.entries.forEach(e=>e.id=Roster.uuid());
+  assert.equal(saved.sort,sort);
+  assert.equal(Roster.format(saved,Roster.decode(saved)),Roster.format(raw,r));
+ }
+ assert.throws(()=>Roster.decode({...raw,sort:"other"}),/Invalid ship order/);
+});
+test("Ordering · nested Skwadrons stay together and the frame with the flagship leads",()=>{
+ const items=[...squad(3,"Brute",{Skwadron:9,Squadron:1}),ship("Basha",{Warlord:1,Gunz:1,Skwadron:9}),
+  ...squad(3,"Brute",{Skwadron:2,Squadron:3}),ship("Kill",{Skwadron:2,Warlord:1})];
+ for(const sort of [undefined,"type","asc","desc"]){
+  const r=build("clanz",items,1000,{sort});
+  assert.ok(r.groups[0][0].flagship);
+  assert.deepEqual(r.blocks.map(b=>b.clan.no),[2,2,9,9]);
+  assert.equal(r.squadrons.frames.get("e3").size,3);
+ }
+});
+test("Inline scenario purchases · single choices, price and category, changes to assault transports",()=>{
+ const raw=Roster.create("gothic"),r=Roster.decode(raw);
+ const controls=Scenarios.controls(r,"defence",{},s=>s);
+ assert.match(controls,/type="checkbox" data-scenario="station"/);
+ assert.match(controls,/type="number"[^>]+data-scenario="mine"/);
+ raw.scenario={id:"defence",station:1,air:1,mine:1};
+ for(const [sort,first] of [["asc","Orbital Mine"],["desc","Space Station"],["type","Orbital Mine"]]){
+  const list=Roster.decode({...raw,sort});
+  assert.equal(list.reminders[1],"1 × "+first);
+  assert.equal(list.total,125);
+ }
+ const marine=Roster.create("crusade");
+ marine.scenario={id:"assault",small:2};
+ const strike=find("crusade","Strike");
+ Roster.add(marine,strike.section,strike);
+ assert.doesNotMatch(Roster.decode(marine).reminders.join(" "),/2 × 1–3/);
+ marine.entries.pop();
+ assert.match(Roster.decode(marine).reminders.join(" "),/2 × 1–3/);
+});
+test("Legacy combined mode · campaign wins across JSON and shared links",()=>{
+ const raw={...Roster.create("gothic"),campaign:true,renown:12};
+ const r=Roster.decode(raw);
+ assert.equal(r.tournament,undefined);
+ for(const copy of [Roster.portable(raw),RosterShare.decode(RosterShare.encode(raw,r))]){
+  assert.ok(copy.campaign);assert.equal(copy.renown,12);assert.ok(!copy.tournamentRules);
+ }
 });

@@ -52,6 +52,23 @@ const Squadrons=(()=>{
   if(name.trim())names[key]=name.trim();else delete names[key];
   if(Object.keys(names).length)raw.squadronNames=names;else delete raw.squadronNames;
  }
+ // Sort only display groups. Purchase order determines auto squadrons, carrier
+ // assignments and the flagship in a tie, so never sort the underlying entries.
+ function orderBlocks(blocks,sort){
+  const rank=e=>e.form.id==="Conveyor"?1:"XBGHCLTE".indexOf(e.form.type);
+  function ordered(items,entries){
+   return items.map(item=>{
+    const ships=entries(item);
+    const price=ships.reduce((sum,e)=>sum+e.total,0);
+    const value=sort==="type"?Math.min(...ships.map(rank)):sort==="desc"?-price:sort==="asc"?price:0;
+    return {item,flag:ships.some(e=>e.flagship),value};
+   }).sort((a,b)=>b.flag-a.flag||a.value-b.value).map(x=>x.item);
+  }
+  const members=block=>block.rows.flatMap(row=>row.copies);
+  for(const block of blocks)block.rows=ordered(block.rows,row=>row.copies);
+  const groups=[...groupBy(blocks,b=>b.clan||b).values()];
+  return ordered(groups,group=>group.flatMap(members)).flatMap(group=>ordered(group,members));
+ }
  function layout(r,raw){
   const {frames}=r.squadrons,names=raw.squadronNames;
   if(names!==undefined){
@@ -84,7 +101,7 @@ const Squadrons=(()=>{
    }
    if(combinedHost(e))block.rows.unshift({copies});else block.rows.push({copies});
   }
-  r.blocks=r.army==="clanz"?[...groupBy(blocks,b=>b.clan||b).values()].flat():blocks;
+  r.blocks=orderBlocks(blocks,raw.sort);
   r.groups=[];
   for(const b of r.blocks)for(const row of b.rows){
    row.i=r.groups.length;r.groups.push(row.copies);
