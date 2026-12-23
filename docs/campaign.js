@@ -160,6 +160,7 @@ const Campaign=(()=>{
        e.form.fleet==="harvest"&&"BGHCL".includes(e.form.type));
   }
   const awarded=(e,name)=>!!e.appeals?.includes(name);
+  const clanWarlord=(e,o)=>e.form.fleet==="clanz"&&o.name==="Warlord";
   function checked(e,item,active){
     if(item.player!==undefined&&typeof item.player!=="boolean")throw invalid();
     if(item.appeals!==undefined){
@@ -167,7 +168,10 @@ const Campaign=(()=>{
          new Set(item.appeals).size!==item.appeals.length)throw invalid();
       const names=e.form.options.filter((o,i)=>eligible(o)&&e.counts[i]&&item.appeals.includes(o.name)).map(o=>o.name);
       if(names.length!==item.appeals.length)throw invalid();
-      if(active&&names.length)e.appeals=names;
+      // Older Clanz rosters could record Warlord as an Appeal. It is now
+      // a free Skwadron role, never an additional Fleet Commander award.
+      const awards=e.form.fleet==="clanz"?names.filter(name=>name!=="Warlord"):names;
+      if(active&&awards.length)e.appeals=awards;
     }
   }
   const invalid=()=>new Error(tr("Проверьте Renown, флагман и награды кампании.","Check Renown, flagship and campaign awards."));
@@ -184,7 +188,9 @@ const Campaign=(()=>{
     const flag=r.noPlayer?null:index>=0?r.entries[index]:
       candidates.find(e=>Fleet.q(e,"Sepulchre")||Fleet.q(e,"Main Pirate Captain"))||
       (r.budget===1000&&best(unoccupied.filter(e=>heavy(e.form))))||
-      best(unoccupied.filter(Fleet.commander))||best(unoccupied.filter(e=>e.form.type!=="E"))||best(unoccupied);
+      // Appointing another Skwadron leader must not move the player's Renown.
+      (r.army!=="clanz"&&best(unoccupied.filter(Fleet.commander)))||
+      best(unoccupied.filter(e=>e.form.type!=="E"))||best(unoccupied);
     if(flag&&!candidates.includes(flag)){
       r.invalidPlayer=true;
       r.messages.push(tr("Проверьте назначение флагмана игрока в разделе кампании.","Check the player flagship in the campaign section."));
@@ -201,11 +207,11 @@ const Campaign=(()=>{
       if(p?.path==="Tzeentch"&&n>=21)p.extras.push("+1 re-roll");
     }
     for(const e of r.entries){
-      // Keep skirmish purchases for editing, sharing and switching back. Only
-      // the player's command role and officers received via Appeals are active.
+      // Keep skirmish purchases for editing, sharing and switching back.
       e.savedCounts=e.counts;
       e.counts=e.form.options.map((o,i)=>{
         if(reRoll(o)||o.name==="Main Pirate Captain"&&!e.player)return 0;
+        if(clanWarlord(e,o))return e.player?0:e.savedCounts[i];
         if(!officer(o)||awarded(e,o.name))return e.savedCounts[i];
         return e.player&&mainOption(o)&&(o.name.startsWith("Hereticus")||o.name==="Lead main fleet"||o.name==="Pirate Captain")?e.savedCounts[i]:0;
       });
@@ -248,5 +254,5 @@ const Campaign=(()=>{
     }
     return cost;
   }
-  return {sizes,canLead,canRequestCommander,reserve,checkFleet,officer,gods,chaos,rank,summary,details,eligible,extraRolls,openSlot,possible,checked,prepare,awarded,included,reRoll,charge,mainOption};
+  return {sizes,canLead,canRequestCommander,reserve,checkFleet,officer,clanWarlord,gods,chaos,rank,summary,details,eligible,extraRolls,openSlot,possible,checked,prepare,awarded,included,reRoll,charge,mainOption};
 })();

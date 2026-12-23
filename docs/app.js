@@ -514,9 +514,13 @@
       '<option value="none"'+(raw.noPlayer?' selected':'')+'>'+tr("Без флагмана игрока","Player flagship absent")+'</option>'+ships+'</select></label>'+
       (Campaign.chaos(raw.army)?'<label class="field">'+tr("Таблица продвижения","Promotion table")+'<select id="campaign-god"><option value="">Chaos Undivided</option>'+
         Campaign.gods.map(g=>'<option'+(g===raw.god?' selected':'')+'>'+g+'</option>').join("")+'</select></label>':"")+
+      (raw.army==="clanz"?'<p class="subtle">'+tr(
+        "Варлорды","Warlords")+" · "+roster.entries.filter(Fleet.commander).length+" / "+Math.ceil(raw.budget/500)+". "+
+        (roster.entries.some(e=>e.player)?tr("Варлорд игрока уже учтён. ","The player’s Warlord is already counted. "):"")+
+        tr("Отметьте Warlord в карточке одного корабля каждого Skwadron. Назначение бесплатно.","Check Warlord on one ship per Skwadron. The appointment is free.")+' BBGM 287</p></fieldset>':
       '<p class="subtle">'+tr("Командующий игрока бесплатный. Renown определяет его ранг, Leadership и перебросы. Остальные офицеры доступны через Appeals. ","The player commander is free. Renown sets rank, Leadership and re-rolls. Other officers are available through Appeals. ")+
       (hereticus?tr("Для свиты выберите Hereticus в командовании корабля. ","Choose a Hereticus commander on the ship to select a retinue. "):"")+
-      tr("Награды Appeals отмечайте у выбранных улучшений.","Mark Appeals on the upgrades you received.")+' BBGM 369, 373–374, 378–381</p></fieldset>';
+      tr("Награды Appeals отмечайте у выбранных улучшений.","Mark Appeals on the upgrades you received.")+' BBGM 369, 373–374, 378–381</p></fieldset>');
   }
   function pencil(key){
     const label=key==="title"?tr("Изменить название ростера","Edit roster name"):tr("Изменить лимит очков","Edit points limit");
@@ -708,6 +712,12 @@
     const rows = opts.map((opt, i) => {
       if (opt.hidden || roster.campaign&&(Campaign.reRoll(opt)||opt.name==="Main Pirate Captain")) return "";
       if(opt.base||opt.name==="Skwadron")return "";
+      if(roster.campaign&&Campaign.clanWarlord(e,opt)){
+        return '<label class="edit-row option-toggle"><span><span class="form-name">Warlord</span><span class="subtle">'+
+          (e.player?tr("Варлорд игрока · Renown","Player’s Warlord · Renown"):t("Без доплаты")+' · Skwadron '+Fleet.q(e,"Skwadron"))+
+          '</span></span><input type="checkbox" data-act="upgrade" data-opt="'+i+'" aria-label="Warlord"'+
+          (e.player?' checked disabled':e.counts[i]?' checked':'')+'></label>';
+      }
       if (roster.campaign&&Campaign.officer(opt))return officerRow(i);
       if(opt.name==="Carrier"&&Squadrons.gunship(e)){
         const current=e.counts[i],hosts=roster.entries.filter(Squadrons.carrier);

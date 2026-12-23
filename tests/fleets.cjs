@@ -1106,6 +1106,48 @@ function campaignFleet(a,id,opts={},extra={}){
  for(const name in opts)item.choices.find(c=>c[0]===name)[1]=opts[name];
  return raw;
 }
+test("Clanz campaign · exactly one free Warlord per started 500 points, even without the player",()=>{
+ for(const [budget,needed] of [[300,1],[500,1],[501,2],[750,2],[1000,2],[1001,3],[1250,3]]){
+  for(const n of [needed-1,needed,needed+1]){
+   const ships=Array.from({length:needed+1},(_,i)=>ship("Kill",{Skwadron:i+1,Warlord:Number(i<n)}));
+   const r=build("clanz",ships,budget,{campaign:true,noPlayer:true});
+   assert.equal(r.entries.filter(Fleet.commander).length,n);
+   assert.equal(warnings(r).includes("Warlords · "+n+" / "+needed),n!==needed);
+   assert.equal(r.total,ships.length*155);
+   assert.ok(r.entries.every(e=>!e.officerAward));
+  }
+ }
+ const group=i=>[ship("Kill",{Skwadron:i,Warlord:1}),...squad(3,"Brute",{Skwadron:i,Squadron:i})];
+ assert.equal(warnings(build("clanz",[...group(1),...group(2)],750,{campaign:true})),"");
+ const bad=build("clanz",[...group(1),ship("Kill",{Warlord:1}),ship("Kill",{Skwadron:2})],750,{campaign:true});
+ assert.match(warnings(bad),/Skwadron 1 · 1 Warlord/);
+ assert.match(warnings(bad),/Skwadron 2 · 1 Warlord/);
+ assert.equal(build("waaagh",[ship("Kill",{Warlord:1})],750,{campaign:true}).entries.filter(Fleet.commander).length,0);
+});
+test("Clanz campaign · Renown counts once and does not jump to a manually appointed leader",()=>{
+ const group=(i,id,manual)=>[ship(id,{Skwadron:i,Warlord:manual}),...squad(3,"Brute",{Skwadron:i,Squadron:i})];
+ const items=[...group(1,"Kill",1),...group(2,"Terror",0),...group(3,"Kill",1)];
+ const r=build("clanz",items,1250,{campaign:true});
+ assert.equal(warnings(r),"");
+ assert.equal(r.entries.find(e=>e.player).form.id,"Terror");
+ assert.equal(r.entries.filter(Fleet.commander).length,3);
+ const raw=campaignFleet("clanz","Kill",{Warlord:1});
+ const leader=campaignFleet("clanz","Kill",{Skwadron:2,Warlord:1,"+1 re-roll":1}).entries[0];
+ raw.entries.push(leader);
+ const patrol=Roster.decode({...raw,budget:1000});
+ assert.doesNotMatch(warnings(patrol),/Warlords ·|Skwadron \d · 1 Warlord/);
+ assert.equal(patrol.entries.filter(Fleet.commander).length,2);
+ leader.appeals=["Warlord"];
+ const old=Roster.decode(raw),shared=RosterShare.decode(RosterShare.encode(raw,old));
+ shared.entries.forEach(e=>e.id=Roster.uuid());
+ for(const saved of [raw,shared]){
+  const copy=Roster.decode(saved);
+  assert.match(warnings(copy),/Warlords · 2 \/ 3/);
+  assert.doesNotMatch(warnings(copy),/Appeals/);
+  assert.equal(copy.total,310);
+  assert.equal(Roster.decode({...saved,campaign:false}).total,330);
+ }
+});
 test("BBGM 369, 373, 378 · free player, rank thresholds in both directions and skirmish restoration",()=>{
  const raw=campaignFleet("gothic","Lunar",{"Solar Admiral (Ld 10)":1,"+2 re-rolls":1,"Power Ram":1});
  assert.equal(Roster.decode(raw).renown,1);

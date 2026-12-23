@@ -768,7 +768,10 @@ function validate(r) {
  const officers=["Chaos Lord","Renegade Captain","Lead main fleet","Veteran Rogue Trader","Space Marine Captain","Farseer","Hive Mind Influence","Hive Mind Imperative"];
     const actual=e=>e.total-e.form.options.reduce((s,o,i)=>s+(["Commander","Re-rolls","Fleet re-rolls","Detachment commander","Allied commander"].includes(o.group)||officers.includes(o.name)||o.retinue||o.escort?Roster.optionCost(o,e.counts[i],e,r):0),0);
  function flagship(group,leader){if(leader)check(group.every(e=>actual(e)<=actual(leader)),tr("Командующий должен быть на самом дорогом корабле.","The commander must be on the most expensive ship."));}
- if(!all.length)return [];
+ const campaignClanz=r.campaign&&a==="clanz";
+ if(campaignClanz)check(cmds.length===part(500),tr("Варлорды","Warlords")+" · "+cmds.length+" / "+part(500)+
+   tr(" · ровно один на каждые начатые 500 очков"," · exactly one per 500 pts or part thereof"));
+ if(!all.length)return out;
     // Preserve roster order for ties, including after sharing or importing.
     const highest=ships=>ships.reduce((first,e)=>!first||actual(e)>actual(first)?e:first,null);
     const patrolFlag=r.campaign&&budget===1000&&highest(all.filter(e=>
@@ -783,7 +786,7 @@ function validate(r) {
     // The starting Reserve Fleet may contain any ships (p. 369). Ship,
     // squadron and points checks remain independent of fleet composition.
     if(Campaign.reserve(r))return out;
- if(!["harvest","hive","vanguard"].includes(a)){
+ if(!campaignClanz&&!["harvest","hive","vanguard"].includes(a)){
   const required=["black","legion"].includes(a)?1:mechanicus?Number(budget>=1000):a==="clanz"?part(500):a==="waaagh"?Number(budget>=500):Number(budget>750);
   const allowed=ork.includes(a)?part(500):a==="pirates"?Math.min(3,part(500)):1;
   if(!r.campaign)check(cmds.length>=required,tr("Нужен командующий","Commander required")+" · "+cmds.length+" / "+required);
@@ -996,7 +999,7 @@ function validate(r) {
     const group=all.filter(e=>q(e,"Skwadron")===i);
     const cmd=group.filter(commander);
     const name="Skwadron "+i+" · ";
-    check(cmd.length===1||r.campaign&&!cmd.length,name+"1 Warlord");flagship(group,cmd[0]);
+    check(cmd.length===1,name+"1 Warlord");flagship(group,cmd[0]);
     if(group.some(e=>e.form.id==="Hulk")){max(name+"Hulk",group.length,1);continue;}
     const get=types=>group.filter(e=>types.includes(e.form.type)).length;
     const uge=get("BH"),big=get("CL"),rok=get("X"),esc=get("E");
